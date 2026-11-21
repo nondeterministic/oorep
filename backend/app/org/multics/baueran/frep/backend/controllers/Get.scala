@@ -7,6 +7,7 @@ import play.api.mvc._
 import org.multics.baueran.frep.backend.dao.{CazeDao, EmailHistoryDao, FileDao, MMDao, MemberDao, PasswordChangeRequestDao, RepertoryDao}
 import org.multics.baueran.frep.shared._
 import org.multics.baueran.frep.backend.db.db.DBContext
+import org.multics.baueran.frep.backend.security.{SessionGuard, SessionGuardDecision}
 import Defs._
 import play.api.libs.json.JsResult.Exception
 
@@ -19,7 +20,7 @@ import java.text.SimpleDateFormat
  */
 
 @Singleton
-class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends AbstractController(cc) with ServerUrl {
+class Get @Inject()(cc: ControllerComponents, dbContext: DBContext, sessionGuard: SessionGuard) extends AbstractController(cc) with ServerUrl {
   // TODO: I'm not sure, if DAOs shouldn't be local to the calling methods due to potential locking-waiting issues with many requests. I simply don't know enough how Play controllers handle concurrent access, really...
   // TODO: If there are every problems that smell like that, turn those DAOs local to the method that is using them and remove those global variables here!
   cazeDao = new CazeDao(dbContext)
@@ -31,6 +32,21 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
   mmDao = new MMDao(dbContext)
 
   private val Logger = play.api.Logger(this.getClass)
+
+  private def withAnonymousSession(result: Result, request: RequestHeader): Result = {
+    val (sid, _) = sessionGuard.ensureSession(request)
+    if (sid.nonEmpty && !request.session.get("sid").contains(sid)) result.addingToSession("sid" -> sid)(request)
+    else result
+  }
+
+  private def guardedApi(expensive: Boolean = false)(block: Request[AnyContent] => Result): Action[AnyContent] = Action { request =>
+    sessionGuard.checkPublicApi(request, expensive) match {
+      case SessionGuardDecision.Allowed(sid, newSession) =>
+        val res = block(request)
+        if (newSession && sid.nonEmpty) res.addingToSession("sid" -> sid)(request) else res
+      case SessionGuardDecision.Rejected(res) => res
+    }
+  }
 
   /**
     * Login is handled by an external service provider, such as mod_auth_mellon, and an external
@@ -50,12 +66,12 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
   def login() = Action { implicit request: Request[AnyContent] =>
     getAuthenticatedUser(request) match {
       case None =>
-        Logger.error("Get: login() not completed successfully: sending user to logout to be safe.")
+        Logger.error(s"[${sessionGuard.clientIp(request)}] login() not completed successfully: sending user to logout to be safe.")
         Redirect(sys.env.get("OOREP_URL_LOGOUT").getOrElse(""))
       case Some(member) =>
         memberDao.increaseLoginCounter(member.member_id)
         memberDao.setLastSeen(member.member_id, new MyDate())
-        Logger.debug(s"Get: login() completed for user ${member.member_id.toString}.")
+        Logger.debug(s"[${sessionGuard.clientIp(request)}] login() completed for user ${member.member_id.toString}.")
         Redirect(serverUrl(request))
           .withCookies(Cookie(CookieFields.cookiePopupAccepted.toString, "1", secure = true, httpOnly = false))
     }
@@ -75,15 +91,15 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
   }
 
   def show(repertory: String, symptom: String, page: Int, remedyString: String, minWeight: Int, chapterId: Int = -1) = Action { implicit request: Request[AnyContent] =>
-    Ok(views.html.index_lookup(request, repertory, URLEncoder.encode(symptom, StandardCharsets.UTF_8.toString()), page - 1, remedyString, minWeight, chapterId, s"OOREP - ${symptom} (${repertory})"))
+    withAnonymousSession(Ok(views.html.index_lookup(request, repertory, URLEncoder.encode(symptom, StandardCharsets.UTF_8.toString()), page - 1, remedyString, minWeight, chapterId, s"OOREP - ${symptom} (${repertory})")), request)
   }
 
   def showMM(materiaMedica: String, symptom: String, page: Int, hideSections: Boolean, remedyString: String) = Action { implicit (request: Request[AnyContent]) =>
-    Ok(views.html.index_lookup_mm(request, materiaMedica, URLEncoder.encode(symptom, StandardCharsets.UTF_8.toString()), page - 1, hideSections, remedyString, s"OOREP - ${symptom} (${materiaMedica})"))
+    withAnonymousSession(Ok(views.html.index_lookup_mm(request, materiaMedica, URLEncoder.encode(symptom, StandardCharsets.UTF_8.toString()), page - 1, hideSections, remedyString, s"OOREP - ${symptom} (${materiaMedica})")), request)
   }
 
   def serve_static_html(page: String) = Action { implicit request: Request[AnyContent] =>
-    page match {
+    val result = page match {
       case "index" => Ok(views.html.index_landing(request))
       case "cookies" => Ok(views.html.index_static_content(request, views.html.partial.cookies.render(), "OOREP - Privacy policy"))
       case "contact" => Ok(views.html.index_static_content(request, views.html.partial.contact.render(), "OOREP - Contact"))
@@ -94,6 +110,7 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
       case "register" => Ok(views.html.index_static_content(request, views.html.partial.register.render(), "OOREP - Registration"))
       case _ => NotFound(views.html.defaultpages.notFound("GET", page))
     }
+    withAnonymousSession(result, request)
   }
 
   def changePassword(pcrId: String) = Action { implicit request: Request[AnyContent] =>
@@ -129,7 +146,7 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
     else if (name == CookieFields.theme.toString)
       Ok.withCookies(Cookie(CookieFields.theme.toString, value, secure = true, httpOnly = false))
     else {
-      Logger.error(s"Get: apiStoreCookie(${name}, ${value}): failed")
+      Logger.error(s"Get: [${sessionGuard.clientIp(request)}] apiStoreCookie(${name}, ${value}): failed")
       BadRequest
     }
   }
@@ -139,35 +156,32 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
       case Some(member) =>
         Ok(member.member_id.toString)
       case None =>
-        val errStr = s"Get: apiAuthenticate(): User cannot be authenticated."
-        Logger.error(errStr)
-        Unauthorized(errStr)
+        Logger.warn(s"[${sessionGuard.clientIp(request)}] apiAuthenticate(): User cannot be authenticated.")
+        Unauthorized(s"Get: apiAuthenticate(): User cannot be authenticated.")
     }
   }
 
-  def apiAvailableRemedies() = Action { (request: Request[AnyContent]) =>
+  def apiAvailableRemedies() = guardedApi() { (request: Request[AnyContent]) =>
     Ok(repertoryDao.getRemedies().asJson.toString())
   }
 
-  def apiAvailableRepertoriesAndRemedies() = Action { (request: Request[AnyContent]) =>
+  def apiAvailableRepertoriesAndRemedies() = guardedApi() { (request: Request[AnyContent]) =>
     Ok((repertoryDao.getRepsAndRemedies(getAuthenticatedUser(request)).asJson.toString))
   }
 
-  def apiAvailableMateriaMedicasAndRemedies() = Action { (request: Request[AnyContent]) =>
+  def apiAvailableMateriaMedicasAndRemedies() = guardedApi() { (request: Request[AnyContent]) =>
     Ok(mmDao.getMMsAndRemedies(getAuthenticatedUser(request)).asJson.toString())
   }
 
   def apiSecSettings(memberId: Int) = Action { implicit (request: Request[AnyContent]) =>
     getAuthenticatedUser(request) match {
       case None =>
-        val errStr = "Get: apiSecSettings() failed: not authenticated"
-        Logger.error(errStr)
-        Unauthorized(errStr)
+        Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecSettings() failed: not authenticated")
+        Unauthorized(s"Get: apiSecSettings() failed: not authenticated")
       case Some(member) =>
         if (!isUserAuthorized(request, memberId)) {
-          val err = s"Get: apiSecSettings() failed: not authorised"
-          Logger.error(err)
-          Forbidden(err)
+          Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecSettings() failed: not authorised")
+          Forbidden(s"Get: apiSecSettings() failed: not authorised")
         } else {
           Ok(member.asJson.toString())
         }
@@ -180,14 +194,12 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
   def apiSecAvailableFiles(memberId: Int) = Action { (request: Request[AnyContent]) =>
     getAuthenticatedUser(request) match {
       case None =>
-        val errStr = "Get: apiSecAvailableFiles() failed: not authenticated"
-        Logger.error(errStr)
-        Unauthorized(errStr)
+        Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecAvailableFiles() failed: not authenticated")
+        Unauthorized(s"Get: apiSecAvailableFiles() failed: not authenticated")
       case Some(_) =>
         if (!isUserAuthorized(request, memberId)) {
-          val err = s"Get: apiSecAvailableFiles() failed: not authorised"
-          Logger.error(err)
-          Forbidden(err)
+          Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecAvailableFiles() failed: not authorised")
+          Forbidden(s"Get: apiSecAvailableFiles() failed: not authorised")
         } else {
           val dbFiles = fileDao.getDbFilesForMember(memberId)
           Ok(dbFiles.asJson.toString())
@@ -198,22 +210,20 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
   def apiSecGetFile(fileId: String) = Action { (request: Request[AnyContent]) =>
     getAuthenticatedUser(request) match {
       case None =>
-        Logger.error("Get: apiSecGetFile(): not authenticated")
-        Unauthorized("Get: apiSecGetFile(): not authenticated")
+        Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecGetFile(): not authenticated")
+        Unauthorized(s"Get: apiSecGetFile(): not authenticated")
       case Some(_) => {
         fileDao.getFIle(fileId.toInt) match {
           case file :: Nil =>
             if (!isUserAuthorized(request, file.member_id)) {
-              val err = s"Get: apiSecGetFile() failed: not authorised"
-              Logger.error(err)
-              Forbidden(err)
+              Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecGetFile() failed: not authorised")
+              Forbidden(s"Get: apiSecGetFile() failed: not authorised")
             } else {
               Ok(file.asJson.toString())
             }
           case _ =>
-            val errStr = "Get: apiSecGetFile() returned nothing"
-            Logger.error(errStr)
-            BadRequest(errStr)
+            Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecGetFile() returned nothing")
+            BadRequest(s"Get: apiSecGetFile() returned nothing")
         }
       }
     }
@@ -225,20 +235,18 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
         cazeDao.get(caseId.toInt) match {
           case Some(caze) if (caze.member_id == member.member_id) =>
             if (!isUserAuthorized(request, caze.member_id)) {
-              val err = s"Get: apiSecGetCase() failed: not authorised."
-              Logger.error(err)
-              Forbidden(err)
+              Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecGetCase() failed: not authorised.")
+              Forbidden(s"Get: apiSecGetCase() failed: not authorised.")
             } else {
               Ok(caze.asJson.toString())
             }
           case _ =>
-            val errStr = "Get: apiSecGetCase() failed: DB returned nothing."
-            Logger.error(errStr)
-            BadRequest(errStr)
+            Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecGetCase() failed: DB returned nothing.")
+            BadRequest(s"Get: apiSecGetCase() failed: DB returned nothing.")
         }
       }
       case _ =>
-        Unauthorized("apiSecGetCase() failed: not authenticated.")
+        Unauthorized(s"Get: apiSecGetCase() failed: not authenticated.")
     }
   }
 
@@ -248,16 +256,15 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
         cazeDao.getCaseRubrics(caseId) match {
           case cazeRubrics  =>
             if (!isUserAuthorized(request, caseMemberId)) {
-              val err = s"Get: apiSecGetCaseRubrics() failed: not authorised."
-              Logger.error(err)
-              Forbidden(err)
+              Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecGetCaseRubrics() failed: not authorised.")
+              Forbidden(s"Get: apiSecGetCaseRubrics() failed: not authorised.")
             } else {
               Ok(cazeRubrics.asJson.toString())
             }
         }
       }
       case _ =>
-        Unauthorized("apiSecGetCaseRubrics() failed: not authenticated or authorized.")
+        Unauthorized(s"Get: apiSecGetCaseRubrics() failed: not authenticated or authorized.")
     }
   }
 
@@ -286,26 +293,24 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
               )
 
           if (!isUserAuthorized(request, files.head.member_id)) {
-            val err = s"Get: apiSecFileOverview() failed: not authorised"
-            Logger.error(err)
-            Forbidden(err)
+            Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecFileOverview() failed: not authorised")
+            Forbidden(s"Get: apiSecFileOverview() failed: not authorised")
           }
           else
             Ok(results.asJson.toString())
         }
         else {
-          Logger.warn(s"Get: apiSecFileOverview(${fileId}): nothing found.")
+          Logger.warn(s"[${sessionGuard.clientIp(request)}] apiSecFileOverview(${fileId}): nothing found.")
           NoContent
         }
       case _ =>
-        val err = "Get: apiSecFileOverview failed: not authenticated"
-        Logger.error(err)
-        Unauthorized(err)
+        Logger.error(s"[${sessionGuard.clientIp(request)}] apiSecFileOverview failed: not authenticated")
+        Unauthorized(s"Get: apiSecFileOverview failed: not authenticated")
     }
   }
 
   def apiLookupRep(repertoryAbbrev: String, symptom: String, page: Int, remedyString: String, minWeight: Int, getRemedies: Int, chapterId: Int = -1): Action[AnyContent] =
-    Action { (request: Request[AnyContent]) =>
+    guardedApi(expensive = true) { (request: Request[AnyContent]) =>
       // We don't allow '*' in the middle of a search term.  '*' can only be at beginning or end of a word, whether exact search term or not.
       if (symptom.trim.matches(".*\\w+\\*\\w+.*") || symptom.trim.contains(" * ")) {
         NoContent
@@ -316,16 +321,16 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
 
         // Check if user is allowed to access the resource at all (might be Private or Protected and user not logged in)
         if (repertoryDao.getRepsAndRemedies(getAuthenticatedUser(request)).find(_.info.abbrev == cleanedUpAbbrev) == None) {
-          Logger.warn(s"Get: apiLookupRep(abbrev: ${repertoryAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}, weight: ${minWeight}, chapterId: ${chapterId}): user not allowed to access ressource.")
+          Logger.warn(s"[${sessionGuard.clientIp(request)}] apiLookupRep(abbrev: ${repertoryAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}, weight: ${minWeight}, chapterId: ${chapterId}): user not allowed to access ressource.")
           NoContent
         }
         else {
           // Do actual look-up and return results in case of success.
-          repertoryDao.queryRepertory(cleanedUpAbbrev, searchTerms, page, remedyString.trim, minWeight, getRemedies != 0, chapterFilter) match {
+          repertoryDao.queryRepertory(cleanedUpAbbrev, searchTerms, page, remedyString.trim, minWeight, getRemedies != 0, chapterFilter, clientIp = sessionGuard.clientIp(request)) match {
             case Some((ResultsCazeRubrics(totalNumberOfRepertoryRubrics, totalNumberOfResults, totalNumberOfPages, page, results), remedyStats)) if (totalNumberOfPages > 0) =>
               Ok((ResultsCazeRubrics(totalNumberOfRepertoryRubrics, totalNumberOfResults, totalNumberOfPages, page, results), remedyStats).asJson.toString())
             case _ =>
-              Logger.info(s"Get: apiLookupRep(abbrev: ${repertoryAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}, weight: ${minWeight}, chapterId: ${chapterId}): no results found")
+              Logger.info(s"[${sessionGuard.clientIp(request)}] apiLookupRep(abbrev: ${repertoryAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}, weight: ${minWeight}, chapterId: ${chapterId}): no results found")
               NoContent
           }
         }
@@ -333,7 +338,7 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
     }
 
   def apiLookupMM(mmAbbrev: String, symptom: String, page: Int, remedyString: String): Action[AnyContent] =
-    Action { (request: Request[AnyContent]) =>
+    guardedApi(expensive = true) { (request: Request[AnyContent]) =>
       // We don't allow '*' in the middle of a search term.  '*' can only be at beginning or end of a word, whether exact search term or not.
       if (symptom.trim.matches(".*\\w+\\*\\w+.*") || symptom.trim.contains(" * ")) {
         NoContent
@@ -343,16 +348,16 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
 
         // Check if user is allowed to access the resource at all (might be Private or Protected and user not logged in)
         if (mmDao.getMMsAndRemedies(getAuthenticatedUser(request)).find(_.mminfo.abbrev == cleanedUpAbbrev) == None) {
-          Logger.info(s"Get: apiLookupMM(abbrev: ${mmAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}): user not allowed to access ressource.")
+          Logger.info(s"[${sessionGuard.clientIp(request)}] apiLookupMM(abbrev: ${mmAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}): user not allowed to access ressource.")
           NoContent
         }
         else {
           // Do actual look-up and return results in case of success.
-          mmDao.getSectionHits(cleanedUpAbbrev, searchTerms, page, Some(remedyString)) match {
+          mmDao.getSectionHits(cleanedUpAbbrev, searchTerms, page, Some(remedyString), clientIp = sessionGuard.clientIp(request)) match {
             case Some(sectionHits) if (sectionHits.results.length > 0 || sectionHits.numberOfMatchingSectionsPerChapter.length > 0) =>
               Ok(sectionHits.asJson.toString())
             case _ =>
-              Logger.info(s"Get: apiLookupMM(abbrev: ${mmAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}): no results found")
+              Logger.info(s"[${sessionGuard.clientIp(request)}] apiLookupMM(abbrev: ${mmAbbrev}, symptom: ${symptom}, page: ${page}, remedy: ${remedyString}): no results found")
               NoContent
           }
         }
@@ -360,16 +365,16 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
     }
 
   def apiBrowseRepertory(repertory: String): Action[AnyContent] =
-    Action { (request: Request[AnyContent]) =>
+    guardedApi(expensive = true) { (request: Request[AnyContent]) =>
       val cleanedUpAbbrev = repertory.replaceAll("[^0-9A-Za-z\\-]", "")
       if (repertoryDao.getRepsAndRemedies(getAuthenticatedUser(request)).find(_.info.abbrev == cleanedUpAbbrev).isEmpty) {
-        Logger.warn(s"Get: apiBrowseRepertory(abbrev: ${repertory}): user not allowed to access resource.")
+        Logger.warn(s"[${sessionGuard.clientIp(request)}] apiBrowseRepertory(abbrev: ${repertory}): user not allowed to access resource.")
         NoContent
       }
       else {
         val chapters = repertoryDao.getChaptersForBrowse(cleanedUpAbbrev)
         if (chapters.isEmpty) {
-          Logger.info(s"Get: apiBrowseRepertory(abbrev: ${repertory}): no chapters found")
+          Logger.info(s"[${sessionGuard.clientIp(request)}] apiBrowseRepertory(abbrev: ${repertory}): no chapters found")
           NoContent
         }
         else
@@ -378,10 +383,10 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
     }
 
   def apiBrowseChapter(repertory: String, chapterId: Int): Action[AnyContent] =
-    Action { (request: Request[AnyContent]) =>
+    guardedApi(expensive = true) { (request: Request[AnyContent]) =>
       val cleanedUpAbbrev = repertory.replaceAll("[^0-9A-Za-z\\-]", "")
       if (repertoryDao.getRepsAndRemedies(getAuthenticatedUser(request)).find(_.info.abbrev == cleanedUpAbbrev).isEmpty) {
-        Logger.warn(s"Get: apiBrowseChapter(abbrev: ${repertory}, chapterId: ${chapterId}): user not allowed to access resource.")
+        Logger.warn(s"[${sessionGuard.clientIp(request)}] apiBrowseChapter(abbrev: ${repertory}, chapterId: ${chapterId}): user not allowed to access resource.")
         NoContent
       }
       else {
@@ -391,17 +396,17 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abst
     }
 
   def apiBrowseRubricRemedies(repertory: String, rubricId: Int): Action[AnyContent] =
-    Action { (request: Request[AnyContent]) =>
+    guardedApi(expensive = true) { (request: Request[AnyContent]) =>
       val cleanedUpAbbrev = repertory.replaceAll("[^0-9A-Za-z\\-]", "")
       if (repertoryDao.getRepsAndRemedies(getAuthenticatedUser(request)).find(_.info.abbrev == cleanedUpAbbrev).isEmpty) {
-        Logger.warn(s"Get: apiBrowseRubricRemedies(abbrev: ${repertory}, rubricId: ${rubricId}): user not allowed to access resource.")
+        Logger.warn(s"[${sessionGuard.clientIp(request)}] apiBrowseRubricRemedies(abbrev: ${repertory}, rubricId: ${rubricId}): user not allowed to access resource.")
         NoContent
       }
       else {
         repertoryDao.getRubricRemediesForBrowse(cleanedUpAbbrev, rubricId) match {
           case Some(result) => Ok(result.asJson.toString())
           case None =>
-            Logger.info(s"Get: apiBrowseRubricRemedies(abbrev: ${repertory}, rubricId: ${rubricId}): rubric not found")
+            Logger.info(s"[${sessionGuard.clientIp(request)}] apiBrowseRubricRemedies(abbrev: ${repertory}, rubricId: ${rubricId}): rubric not found")
             NoContent
         }
       }
