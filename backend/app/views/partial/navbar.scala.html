@@ -84,6 +84,7 @@
                 <li class="navbar-item">
                     <a class="nav-link py-0" href="#disclaimer_div">Contact</a>
                 </li>
+                @if(!request.path.startsWith("/admin")) {
                 <li class="navbar-item dropdown">
                     <a class="nav-link dropdown-toggle py-0" href="#" data-toggle="dropdown">File</a>
                     <div class="dropdown-menu dropdown-menu-right">
@@ -99,6 +100,7 @@
                         </a>
                     </div>
                 </li>
+                }
                 <li class="navbar-item dropdown">
                     <a class="nav-link py-0" href="#" data-toggle="dropdown">
                         <p class="btn btn-sm btn-light my-auto text-nowrap">
@@ -107,11 +109,19 @@
                     </a>
                     <div class="dropdown-menu dropdown-menu-right">
                         @if(org.multics.baueran.frep.backend.controllers.getAuthenticatedUser(request).exists(_.isadmin.contains(true))) {
-                            <a class="dropdown-item text-nowrap" href="/admin">
-                                <span class="oi oi-wrench" style="color:#dc3545;" title="Admin" aria-hidden="true"></span>
-                                &nbsp;
-                                Admin
-                            </a>
+                            @if(request.path.startsWith("/admin")) {
+                                <a class="dropdown-item text-nowrap" href="/">
+                                    <span class="oi oi-wrench" style="color:#dc3545;" title="Exit admin mode" aria-hidden="true"></span>
+                                    &nbsp;
+                                    Exit admin mode
+                                </a>
+                            } else {
+                                <a class="dropdown-item text-nowrap" href="/admin">
+                                    <span class="oi oi-wrench" style="color:#dc3545;" title="Enter admin mode" aria-hidden="true"></span>
+                                    &nbsp;
+                                    Enter admin mode
+                                </a>
+                            }
                             <div class="dropdown-divider"></div>
                         }
                         <a class="dropdown-item text-nowrap" href="#" data-toggle="modal" data-target="#@(org.multics.baueran.frep.shared.sec_frontend.SettingsModal.getId())">

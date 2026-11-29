@@ -36,6 +36,13 @@ GET     /show_mm                            org.multics.baueran.frep.backend.con
 GET     /                                   org.multics.baueran.frep.backend.controllers.Get.serve_static_html(page="index")
 GET     /admin                              org.multics.baueran.frep.backend.controllers.Get.admin()
 GET     /admin/users                        org.multics.baueran.frep.backend.controllers.Admin.users()
+GET     /admin/users/:id                    org.multics.baueran.frep.backend.controllers.Admin.user(id: Int)
+POST    /admin/users/:id/ban                org.multics.baueran.frep.backend.controllers.Admin.banUser(id: Int)
+POST    /admin/users/:id/unban              org.multics.baueran.frep.backend.controllers.Admin.unbanUser(id: Int)
+POST    /admin/users/:id/admin              org.multics.baueran.frep.backend.controllers.Admin.setAdminFlag(id: Int)
+POST    /admin/users/:id/access             org.multics.baueran.frep.backend.controllers.Admin.setAccess(id: Int)
+POST    /admin/users/:id/member-until       org.multics.baueran.frep.backend.controllers.Admin.setMemberUntil(id: Int)
+POST    /admin/users/:id/field              org.multics.baueran.frep.backend.controllers.Admin.updateField(id: Int)
 GET     /:page                              org.multics.baueran.frep.backend.controllers.Get.serve_static_html(page:String)
 
 POST    /api/sec/add_caserubrics_to_case    org.multics.baueran.frep.backend.controllers.Post.addCaseRubricsToCaze()

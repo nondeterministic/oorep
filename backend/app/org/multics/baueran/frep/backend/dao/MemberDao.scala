@@ -4,6 +4,8 @@ import io.getquill._
 import org.multics.baueran.frep.shared.{Member, MyDate}
 import org.multics.baueran.frep.backend.db
 
+case class MemberActivityInfo(timeFrom: java.time.LocalDate, timeTo: java.time.LocalDate, accountType: String)
+
 class MemberDao(dbContext: db.db.DBContext) {
 
   import dbContext._
@@ -61,6 +63,55 @@ class MemberDao(dbContext: db.db.DBContext) {
 
   def getAll(): List[Member] = {
     run(quote { tableMember.sortBy(_.member_id) })
+  }
+
+  def getMemberActivity(memberId: Int): Option[MemberActivityInfo] = {
+    val q = quote {
+      sql"""SELECT time_from AS "_1", time_to AS "_2", account_type AS "_3" FROM activity WHERE memer_id = ${lift(memberId)} ORDER BY time_from ASC LIMIT 1"""
+        .as[Query[(java.time.LocalDate, java.time.LocalDate, String)]]
+    }
+    run(q).headOption.map { case (from, to, accountType) => MemberActivityInfo(from, to, accountType) }
+  }
+
+  def setBannedSince(memberId: Int, date: String): Long =
+    run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.bannedsince -> Some(lift(date))) })
+
+  def clearBannedSince(memberId: Int): Long =
+    run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.bannedsince -> lift(Option.empty[String])) })
+
+  def setAdmin(memberId: Int, isAdmin: Boolean): Long =
+    run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.isadmin -> Some(lift(isAdmin))) })
+
+  def setAccess(memberId: Int, access: Option[String]): Long =
+    run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.access -> lift(access)) })
+
+  def setMemberUntil(memberId: Int, until: java.time.LocalDate): Long = {
+    val q = quote {
+      sql"""UPDATE activity SET time_to = ${lift(until)} WHERE memer_id = ${lift(memberId)}""".as[Update[Int]]
+    }
+    run(q)
+  }
+
+  def updateMemberStringField(memberId: Int, field: String, value: String): Long = field match {
+    case "title" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.title -> Some(lift(value))) })
+    case "realname" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.realname -> lift(value)) })
+    case "member_name" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.member_name -> lift(value)) })
+    case "email" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.email -> lift(value)) })
+    case "mobile" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.mobile -> Some(lift(value))) })
+    case "country" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.country -> lift(value)) })
+    case "company" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.company -> Some(lift(value))) })
+    case "profession" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.profession -> Some(lift(value))) })
+    case "student_until" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.student_until -> Some(lift(value))) })
+    case _ => 0L
+  }
+
+  def clearMemberStringField(memberId: Int, field: String): Long = field match {
+    case "title" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.title -> lift(Option.empty[String])) })
+    case "mobile" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.mobile -> lift(Option.empty[String])) })
+    case "company" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.company -> lift(Option.empty[String])) })
+    case "profession" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.profession -> lift(Option.empty[String])) })
+    case "student_until" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.student_until -> lift(Option.empty[String])) })
+    case _ => 0L
   }
 
 }
