@@ -98,6 +98,17 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext, sessionGuard
     withAnonymousSession(Ok(views.html.index_lookup_mm(request, materiaMedica, URLEncoder.encode(symptom, StandardCharsets.UTF_8.toString()), page - 1, hideSections, remedyString, s"OOREP - ${symptom} (${materiaMedica})")), request)
   }
 
+  def admin() = Action { implicit request: Request[AnyContent] =>
+    getAuthenticatedUser(request) match {
+      case Some(member) if member.isadmin.contains(true) =>
+        withAnonymousSession(Ok(views.html.index_static_content(request, views.html.partial.admin.render(), "OOREP - Admin")), request)
+      case Some(_) =>
+        Forbidden("Admin access required.")
+      case None =>
+        Unauthorized("Authentication required.")
+    }
+  }
+
   def serve_static_html(page: String) = Action { implicit request: Request[AnyContent] =>
     val result = page match {
       case "index" => Ok(views.html.index_landing(request))

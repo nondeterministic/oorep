@@ -106,6 +106,14 @@
                         </p>
                     </a>
                     <div class="dropdown-menu dropdown-menu-right">
+                        @if(org.multics.baueran.frep.backend.controllers.getAuthenticatedUser(request).exists(_.isadmin.contains(true))) {
+                            <a class="dropdown-item text-nowrap" href="/admin">
+                                <span class="oi oi-wrench" style="color:#dc3545;" title="Admin" aria-hidden="true"></span>
+                                &nbsp;
+                                Admin
+                            </a>
+                            <div class="dropdown-divider"></div>
+                        }
                         <a class="dropdown-item text-nowrap" href="#" data-toggle="modal" data-target="#@(org.multics.baueran.frep.shared.sec_frontend.SettingsModal.getId())">
                             <span class="oi oi-cog" title="Settings..." aria-hidden="true"></span>
                             &nbsp;

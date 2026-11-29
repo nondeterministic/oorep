@@ -1,0 +1,53 @@
+@(members: List[org.multics.baueran.frep.shared.Member])
+
+@import org.multics.baueran.frep.shared.MyDate
+
+<div class="container-fluid" style="padding-top: 100px; padding-bottom: 100px;">
+  <div class="row mb-3">
+    <div class="col">
+      <a href="/admin" class="btn btn-sm btn-outline-secondary mb-3">&larr; Admin</a>
+      <h2 class="freetext">
+        <span class="oi oi-people" style="color:#dc3545;" title="Users" aria-hidden="true"></span>
+        Users
+      </h2>
+      <p class="text-muted">@members.size user(s)</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="table-responsive">
+        <table class="table table-sm table-striped table-hover">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Real name</th>
+              <th>Email</th>
+              <th>Country</th>
+              <th>Admin</th>
+              <th>Last seen</th>
+              <th>Logins</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+          @for(m <- members) {
+            <tr>
+              <td>@m.member_id</td>
+              <td>@m.member_name</td>
+              <td>@m.realname</td>
+              <td>@m.email</td>
+              <td>@m.country</td>
+              <td>@if(m.isadmin.contains(true)) {<span class="badge badge-danger">admin</span>} else {<span class="text-muted">-</span>}</td>
+              <td>@{m.lastseen.filter(_.trim.nonEmpty).map(ls => new MyDate(ls).toHumanReadableWithTime()).getOrElse("-")}</td>
+              <td>@m.numberoflogins</td>
+              <td><a class="btn btn-sm btn-outline-primary" href="@{"/admin/users/" + m.member_id}">View</a></td>
+            </tr>
+          }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>

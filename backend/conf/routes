@@ -34,6 +34,8 @@ GET     /show                               org.multics.baueran.frep.backend.con
 GET     /show_mm                            org.multics.baueran.frep.backend.controllers.Get.showMM(materiaMedica: String, symptom: String, page: Int, hideSections: Boolean, remedyString: String)
 
 GET     /                                   org.multics.baueran.frep.backend.controllers.Get.serve_static_html(page="index")
+GET     /admin                              org.multics.baueran.frep.backend.controllers.Get.admin()
+GET     /admin/users                        org.multics.baueran.frep.backend.controllers.Admin.users()
 GET     /:page                              org.multics.baueran.frep.backend.controllers.Get.serve_static_html(page:String)
 
 POST    /api/sec/add_caserubrics_to_case    org.multics.baueran.frep.backend.controllers.Post.addCaseRubricsToCaze()

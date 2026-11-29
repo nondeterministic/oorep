@@ -59,4 +59,8 @@ class MemberDao(dbContext: db.db.DBContext) {
     }
   }
 
+  def getAll(): List[Member] = {
+    run(quote { tableMember.sortBy(_.member_id) })
+  }
+
 }
