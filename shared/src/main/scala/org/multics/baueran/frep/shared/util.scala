@@ -164,6 +164,23 @@ class MyDate(isoDateString: String) {
 
   def toHumanReadable() = isoDateString.substring(0,10)
 
+  def toHumanReadableWithTime() = {
+    try {
+      val datePart = isoDateString.substring(0, 10)
+      val hour = isoDateString.substring(11, 13).toInt
+      val minute = isoDateString.substring(14, 16)
+      val (h12, ampm) = hour match {
+        case 0 => (12, "am")
+        case 12 => (12, "pm")
+        case h if h > 12 => (h - 12, "pm")
+        case h => (h, "am")
+      }
+      s"$datePart $h12:$minute$ampm"
+    } catch {
+      case _: Throwable => toHumanReadable()
+    }
+  }
+
   override def toString() = isoDateString
 }
 
