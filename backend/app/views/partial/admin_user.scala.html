@@ -1,4 +1,4 @@
-@(m: org.multics.baueran.frep.shared.Member, memberActivity: Option[org.multics.baueran.frep.backend.dao.MemberActivityInfo])(implicit request: play.api.mvc.RequestHeader)
+@(m: org.multics.baueran.frep.shared.Member, memberActivity: Option[org.multics.baueran.frep.backend.dao.MemberActivityInfo], canDelete: Boolean)(implicit request: play.api.mvc.RequestHeader)
 
 @import org.multics.baueran.frep.shared.MyDate
 @import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -93,14 +93,18 @@
             <th>Admin</th>
             <td>@if(m.isadmin.contains(true)) {<span class="badge badge-danger">yes</span>} else {<span class="text-muted">no</span>}</td>
             <td class="text-right">
-              @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.setAdminFlag(m.member_id), Symbol("style") -> "display:inline;") {
-                @helper.CSRF.formField
-                @if(m.isadmin.contains(true)) {
-                  <input type="hidden" name="enabled" value="false" />
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Revoke admin</button>
-                } else {
-                  <input type="hidden" name="enabled" value="true" />
-                  <button type="submit" class="btn btn-sm btn-outline-success">Make admin</button>
+              @if(m.isadmin.contains(true) && request.headers.get("X-Remote-User").exists(_ == m.member_id.toString)) {
+                <button type="button" class="btn btn-sm btn-outline-danger" disabled title="You cannot revoke your own admin access">Revoke admin</button>
+              } else {
+                @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.setAdminFlag(m.member_id), Symbol("style") -> "display:inline;") {
+                  @helper.CSRF.formField
+                  @if(m.isadmin.contains(true)) {
+                    <input type="hidden" name="enabled" value="false" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Revoke admin</button>
+                  } else {
+                    <input type="hidden" name="enabled" value="true" />
+                    <button type="submit" class="btn btn-sm btn-outline-success">Make admin</button>
+                  }
                 }
               }
             </td>
@@ -115,15 +119,28 @@
                   <button type="submit" class="btn btn-sm btn-outline-success">Unban</button>
                 }
               } else {
-                @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.banUser(m.member_id), Symbol("style") -> "display:inline;") {
-                  @helper.CSRF.formField
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Ban</button>
+                @if(request.headers.get("X-Remote-User").exists(_ == m.member_id.toString)) {
+                  <button type="button" class="btn btn-sm btn-outline-danger" disabled title="You cannot ban yourself">Ban</button>
+                } else {
+                  @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.banUser(m.member_id), Symbol("style") -> "display:inline;") {
+                    @helper.CSRF.formField
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Ban</button>
+                  }
                 }
               }
             </td>
           </tr>
         </tbody>
       </table>
+
+      <div class="mt-4 d-flex justify-content-between">
+        <button class="btn btn-outline-secondary" data-toggle="modal" data-target="#changePasswordModal">Change password</button>
+        @if(canDelete) {
+          <button class="btn btn-danger" data-toggle="modal" data-target="#deleteUserModal">Delete user</button>
+        } else {
+          <button class="btn btn-danger" disabled title="Admin and Private accounts cannot be deleted">Delete user</button>
+        }
+      </div>
     </div>
   </div>
 </div>
@@ -219,3 +236,73 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="changePasswordModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Change password</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.changePassword(m.member_id)) {
+        @helper.CSRF.formField
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="new_password">New password</label>
+            <input class="form-control" id="new_password" name="password" type="password" minlength="10" required />
+          </div>
+          <div class="form-group">
+            <label for="new_password_confirm">Confirm password</label>
+            <input class="form-control" id="new_password_confirm" name="password_confirm" type="password" minlength="10" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Change password</button>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="deleteUserModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title text-danger">Delete user</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.deleteUser(m.member_id)) {
+        @helper.CSRF.formField
+        <div class="modal-body">
+          <p class="text-danger"><strong>This will permanently delete the user, all files, all cases, and related activity.</strong></p>
+          <p>Type the username <strong>@m.member_name</strong> to confirm.</p>
+          <div class="form-group">
+            <label for="delete_confirm">Username</label>
+            <input class="form-control" id="delete_confirm" name="confirm" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Delete user</button>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+
+@if(request.getQueryString("pw_error").contains("short")) {
+<div class="modal fade" id="pwErrorModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title text-danger">Password too short</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">The entered password was too short.</div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">OK</button></div>
+    </div>
+  </div>
+</div>
+<script>$(function(){ $('#pwErrorModal').modal('show'); });</script>
+}

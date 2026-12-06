@@ -1,6 +1,8 @@
-@(members: List[org.multics.baueran.frep.shared.Member])
+@(members: List[org.multics.baueran.frep.shared.Member])(implicit request: play.api.mvc.RequestHeader)
 
 @import org.multics.baueran.frep.shared.MyDate
+@import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
+@import helper._
 
 <div class="container-fluid" style="padding-top: 100px; padding-bottom: 100px;">
   <div class="row mb-3">
@@ -8,11 +10,18 @@
       <p class="mb-3">
         <a href="/admin">Admin</a> - <a href="/admin/users">Users</a>
       </p>
-      <h2 class="freetext">
-        <span class="oi oi-people" style="color:#dc3545;" title="Users" aria-hidden="true"></span>
-        Users
-      </h2>
-      <p class="text-muted">@members.size user(s)</p>
+      <div class="d-flex justify-content-between align-items-center">
+        <div>
+          <h2 class="freetext mb-0">
+            <span class="oi oi-people" style="color:#dc3545;" title="Users" aria-hidden="true"></span>
+            Users
+          </h2>
+          <p class="text-muted mb-0">@members.size user(s)</p>
+        </div>
+        <button class="btn btn-primary" data-toggle="modal" data-target="#createUserModal">
+          <span class="oi oi-plus" aria-hidden="true"></span> Create user
+        </button>
+      </div>
     </div>
   </div>
 
@@ -53,3 +62,74 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="createUserModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Create user</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.createUser()) {
+        @helper.CSRF.formField
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group col-md-6"><label>Username*</label><input class="form-control" name="member_name" required /></div>
+            <div class="form-group col-md-6"><label>Real name*</label><input class="form-control" name="realname" required /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-6"><label>Email*</label><input class="form-control" type="email" name="email" required /></div>
+            <div class="form-group col-md-6"><label>Country*</label><input class="form-control" name="country" required /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-6"><label>Password*</label><input class="form-control" type="password" name="password" minlength="10" required /></div>
+            <div class="form-group col-md-6"><label>Confirm password*</label><input class="form-control" type="password" name="password_confirm" minlength="10" required /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-4"><label>Title</label><input class="form-control" name="title" /></div>
+            <div class="form-group col-md-4"><label>Mobile</label><input class="form-control" name="mobile" /></div>
+            <div class="form-group col-md-4"><label>Company</label><input class="form-control" name="company" /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-4"><label>Profession</label><input class="form-control" name="profession" /></div>
+            <div class="form-group col-md-4"><label>Student until</label><input class="form-control" name="student_until" /></div>
+            <div class="form-group col-md-4">
+              <label>Access</label>
+              <select class="form-control" name="access">
+                <option value="">-</option>
+                @for(lvl <- ResourceAccessLvl.values.toSeq) {
+                  <option value="@lvl.toString">@lvl.toString</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-4"><label>Member since</label><input class="form-control" type="date" name="member_since" value="@{java.time.LocalDate.now().toString}" /></div>
+            <div class="form-group col-md-4"><label>Member until</label><input class="form-control" type="date" name="member_until" value="2099-12-31" /></div>
+            <div class="form-group col-md-4"><label>Account type</label><input class="form-control" name="account_type" value="standard" /></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create</button>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+
+@if(request.getQueryString("pw_error").contains("short")) {
+<div class="modal fade" id="pwErrorModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title text-danger">Password too short</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">The entered password was too short.</div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">OK</button></div>
+    </div>
+  </div>
+</div>
+<script>$(function(){ $('#pwErrorModal').modal('show'); });</script>
+}

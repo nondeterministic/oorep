@@ -4,7 +4,7 @@ import javax.inject._
 import play.api.mvc._
 import org.multics.baueran.frep.backend.dao.MemberDao
 import org.multics.baueran.frep.backend.db.db.DBContext
-import org.multics.baueran.frep.shared.MyDate
+import org.multics.baueran.frep.shared.{MyDate, Member}
 import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
 
 @Singleton
@@ -35,16 +35,17 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   def users() = Action { implicit request: Request[AnyContent] =>
     adminOnly(request) {
       val members = memberDao.getAll()
-      Ok(views.html.index_static_content(request, views.html.partial.admin_users.render(members), "OOREP - Admin - Users"))
+      Ok(views.html.index_static_content(request, views.html.partial.admin_users.render(members, request), "OOREP - Admin - Users"))
     }
   }
 
   def user(id: Int) = Action { implicit request: Request[AnyContent] =>
-    adminOnly(request) {
+    adminMember(request) { currentAdmin =>
       memberDao.get(id) match {
         case Some(member) =>
           val memberActivity = memberDao.getMemberActivity(id)
-          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, request), s"OOREP - Admin - User ${member.member_id}"))
+          val canDelete = currentAdmin.member_id != member.member_id && !member.isadmin.contains(true) && !member.access.contains("Private")
+          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
         case None =>
           NotFound(s"User $id not found.")
       }
@@ -52,9 +53,13 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   }
 
   def banUser(id: Int) = Action { implicit request: Request[AnyContent] =>
-    adminOnly(request) {
-      memberDao.setBannedSince(id, new MyDate().toString())
-      userDetailRedirect(id)
+    adminMember(request) { currentAdmin =>
+      if (currentAdmin.member_id == id)
+        BadRequest("You cannot ban yourself.")
+      else {
+        memberDao.setBannedSince(id, new MyDate().toString())
+        userDetailRedirect(id)
+      }
     }
   }
 
@@ -131,6 +136,95 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
           } else BadRequest("Unknown or unsupported field.")
         case _ =>
           BadRequest("Missing field or value.")
+      }
+    }
+  }
+
+  def createUser() = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      def p(name: String) = formParam(request, name).map(_.trim).getOrElse("")
+      def opt(name: String) = formParam(request, name).map(_.trim).filter(_.nonEmpty)
+
+      val memberName = p("member_name")
+      val realName = p("realname")
+      val email = p("email")
+      val country = p("country")
+      val password = p("password")
+      val passwordConfirm = p("password_confirm")
+
+      if (List(memberName, realName, email, country, password).exists(_.isEmpty))
+        BadRequest("Missing required fields.")
+      else if (password.length < 10)
+        Redirect(routes.Admin.users().url + "?pw_error=short")
+      else if (password != passwordConfirm)
+        BadRequest("Passwords do not match.")
+      else {
+        val id = memberDao.nextMemberId()
+        val member = Member(
+          member_id = id,
+          member_name = memberName,
+          hash = "", // will be set by updatePassword
+          realname = realName,
+          email = email,
+          mobile = opt("mobile"),
+          country = country,
+          numberoflogins = 0,
+          company = opt("company"),
+          title = opt("title"),
+          student_until = opt("student_until"),
+          profession = opt("profession"),
+          access = opt("access").filter(a => ResourceAccessLvl.values.map(_.toString).contains(a)),
+          lastseen = None,
+          isadmin = Some(false),
+          bannedsince = None
+        )
+        memberDao.createMember(member)
+        memberDao.updatePassword(password, id)
+
+        val memberSince = opt("member_since").flatMap(s => try Some(java.time.LocalDate.parse(s)) catch { case _: Throwable => None }).getOrElse(java.time.LocalDate.now())
+        val memberUntil = opt("member_until").flatMap(s => try Some(java.time.LocalDate.parse(s)) catch { case _: Throwable => None }).getOrElse(java.time.LocalDate.parse("2099-12-31"))
+        val accountType = opt("account_type").getOrElse("standard")
+        memberDao.insertActivity(id, memberSince, memberUntil, accountType)
+
+        Redirect(routes.Admin.user(id))
+      }
+    }
+  }
+
+  def changePassword(id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      (formParam(request, "password"), formParam(request, "password_confirm")) match {
+        case (Some(pw), Some(pw2)) if pw.length < 10 =>
+          Redirect(routes.Admin.user(id).url + "?pw_error=short")
+        case (Some(pw), Some(pw2)) if pw == pw2 =>
+          memberDao.updatePassword(pw, id)
+          userDetailRedirect(id)
+        case (Some(pw), Some(pw2)) if pw != pw2 =>
+          BadRequest("Passwords do not match.")
+        case _ =>
+          BadRequest("Password is required.")
+      }
+    }
+  }
+
+  def deleteUser(id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminMember(request) { currentAdmin =>
+      memberDao.get(id) match {
+        case None => NotFound(s"User $id not found.")
+        case Some(target) =>
+          val confirm = formParam(request, "confirm").getOrElse("")
+          if (currentAdmin.member_id == id)
+            BadRequest("You cannot delete your own account.")
+          else if (target.isadmin.contains(true))
+            BadRequest("Admin accounts cannot be deleted.")
+          else if (target.access.contains("Private"))
+            BadRequest("Private access accounts cannot be deleted.")
+          else if (confirm != target.member_name)
+            BadRequest("Confirmation did not match username.")
+          else {
+            memberDao.hardDeleteMember(id)
+            Redirect(routes.Admin.users())
+          }
       }
     }
   }

@@ -15,8 +15,8 @@ class MemberDao(dbContext: db.db.DBContext) {
   // Stores the hash of `password` in the member table of database
   def updatePassword(password: String, id: Int) = {
     val rawInsert = quote {
-      sql"""UPDATE member SET hash=(crypt('#${password}', gen_salt('bf'))) WHERE member_id=#${id}"""
-        .as[Update[Member]]
+      sql"""UPDATE member SET hash=(crypt(${lift(password)}, gen_salt('bf'))) WHERE member_id=${lift(id)}"""
+        .as[Update[Long]]
     }
     run(rawInsert)
   }
@@ -65,12 +65,28 @@ class MemberDao(dbContext: db.db.DBContext) {
     run(quote { tableMember.sortBy(_.member_id) })
   }
 
+  def nextMemberId(): Int = {
+    val q = quote { sql"""SELECT COALESCE(MAX(member_id), 0) + 1 FROM member""".as[Query[Int]] }
+    run(q).headOption.getOrElse(1)
+  }
+
+  def createMember(member: Member): Long = {
+    run(quote { tableMember.insertValue(lift(member)) })
+  }
+
   def getMemberActivity(memberId: Int): Option[MemberActivityInfo] = {
     val q = quote {
       sql"""SELECT time_from AS "_1", time_to AS "_2", account_type AS "_3" FROM activity WHERE memer_id = ${lift(memberId)} ORDER BY time_from ASC LIMIT 1"""
         .as[Query[(java.time.LocalDate, java.time.LocalDate, String)]]
     }
     run(q).headOption.map { case (from, to, accountType) => MemberActivityInfo(from, to, accountType) }
+  }
+
+  def insertActivity(memberId: Int, timeFrom: java.time.LocalDate, timeTo: java.time.LocalDate, accountType: String): Long = {
+    val q = quote {
+      sql"""INSERT INTO activity (memer_id, time_from, time_to, account_type, amount_paid) VALUES (${lift(memberId)}, ${lift(timeFrom)}, ${lift(timeTo)}, ${lift(accountType)}, NULL)""".as[Insert[Long]]
+    }
+    run(q)
   }
 
   def setBannedSince(memberId: Int, date: String): Long =
@@ -112,6 +128,18 @@ class MemberDao(dbContext: db.db.DBContext) {
     case "profession" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.profession -> lift(Option.empty[String])) })
     case "student_until" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.student_until -> lift(Option.empty[String])) })
     case _ => 0L
+  }
+
+  def hardDeleteMember(memberId: Int): Long = {
+    transaction {
+      run(quote { sql"""DELETE FROM cazesubrubric WHERE cazerubricid IN (SELECT id FROM cazerubric WHERE cazeid IN (SELECT id FROM caze WHERE member_id = ${lift(memberId)}))""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM cazerubric WHERE cazeid IN (SELECT id FROM caze WHERE member_id = ${lift(memberId)})""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM caze WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM file WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM passwordchangerequest WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM activity WHERE memer_id = ${lift(memberId)}""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM member WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
+    }
   }
 
 }
