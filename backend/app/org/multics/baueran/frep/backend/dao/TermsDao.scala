@@ -6,19 +6,17 @@ import org.multics.baueran.frep.backend.db
 case class TermVersionView(id: Long, docType: String, version: String, title: String, contentText: String, contentUrl: Option[String], publishedAt: String)
 case class MemberAcceptanceView(docType: String, version: String, title: String, contentText: String, acceptedAt: String)
 
+private case class TermVersionRow(id: Long, doc_type: String, version: String, title: String, content_text: String, content_url: Option[String], published_at: java.time.OffsetDateTime, created_at: java.time.OffsetDateTime)
+
 class TermsDao(dbContext: db.db.DBContext) {
 
   import dbContext._
 
+  private val tableTerms = quote { querySchema[TermVersionRow]("meta.terms_versions") }
+
   def listTerms(): List[TermVersionView] = {
-    val q = quote {
-      sql"""SELECT id AS "_1", doc_type AS "_2", version AS "_3", title AS "_4", content_text AS "_5", content_url AS "_6", published_at::text AS "_7"
-            FROM meta.terms_versions
-            ORDER BY doc_type ASC, published_at DESC, id DESC""".as[Query[(Long, String, String, String, String, Option[String], String)]]
-    }
-    run(q).map { case (id, docType, version, title, content, url, publishedAt) =>
-      TermVersionView(id, docType, version, title, content, url, publishedAt)
-    }
+    run(quote { tableTerms.sortBy(t => (t.doc_type, t.published_at))(Ord(Ord.asc, Ord.desc)) })
+      .map(t => TermVersionView(t.id, t.doc_type, t.version, t.title, t.content_text, t.content_url, t.published_at.toString))
   }
 
   def getAcceptancesForMember(memberId: Int): List[MemberAcceptanceView] = {
