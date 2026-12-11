@@ -7,11 +7,18 @@ import org.multics.baueran.frep.backend.db
 case class MemberActivityInfo(timeFrom: java.time.LocalDate, timeTo: java.time.LocalDate, accountType: String)
 case class MemberContentCounts(files: Long, cases: Long)
 
+private case class Activity(memer_id: Int, time_from: java.time.LocalDate, time_to: java.time.LocalDate, account_type: String, amount_paid: Option[BigDecimal])
+private case class FileMemberRow(member_id: Int)
+private case class CazeMemberRow(member_id: Int)
+
 class MemberDao(dbContext: db.db.DBContext) {
 
   import dbContext._
 
   private val tableMember = quote { query[Member] }
+  private val tableActivity = quote { querySchema[Activity]("activity") }
+  private val tableFile = quote { querySchema[FileMemberRow]("file") }
+  private val tableCaze = quote { querySchema[CazeMemberRow]("caze") }
 
   // Stores the hash of `password` in auth.credentials.
   def updatePassword(password: String, id: Int) = {
@@ -69,8 +76,7 @@ class MemberDao(dbContext: db.db.DBContext) {
   }
 
   def nextMemberId(): Int = {
-    val q = quote { sql"""SELECT COALESCE(MAX(member_id), 0) + 1 FROM member""".as[Query[Int]] }
-    run(q).headOption.getOrElse(1)
+    run(quote { tableMember.map(_.member_id).max }).map(_ + 1).getOrElse(1)
   }
 
   def createMember(member: Member): Long = {
@@ -83,29 +89,28 @@ class MemberDao(dbContext: db.db.DBContext) {
   }
 
   def getMemberActivity(memberId: Int): Option[MemberActivityInfo] = {
-    val q = quote {
-      sql"""SELECT time_from AS "_1", time_to AS "_2", account_type AS "_3" FROM activity WHERE memer_id = ${lift(memberId)} ORDER BY time_from ASC LIMIT 1"""
-        .as[Query[(java.time.LocalDate, java.time.LocalDate, String)]]
-    }
-    run(q).headOption.map { case (from, to, accountType) => MemberActivityInfo(from, to, accountType) }
+    run(quote {
+      tableActivity.filter(_.memer_id == lift(memberId)).sortBy(_.time_from)(Ord.asc).take(1)
+    }).headOption.map(a => MemberActivityInfo(a.time_from, a.time_to, a.account_type))
   }
 
   def getMemberContentCounts(memberId: Int): MemberContentCounts = {
-    val q = quote {
-      sql"""SELECT
-              (SELECT COUNT(*) FROM file WHERE member_id = ${lift(memberId)}) AS "_1",
-              (SELECT COUNT(*) FROM caze WHERE member_id = ${lift(memberId)}) AS "_2""""
-        .as[Query[(Long, Long)]]
-    }
-    run(q).headOption.map { case (files, cases) => MemberContentCounts(files, cases) }
-      .getOrElse(MemberContentCounts(0, 0))
+    val files = run(quote { tableFile.filter(_.member_id == lift(memberId)).size })
+    val cases = run(quote { tableCaze.filter(_.member_id == lift(memberId)).size })
+    MemberContentCounts(files, cases)
+  }
+
+  def isMembershipExpired(memberId: Int): Boolean = {
+    val maxTo = run(quote {
+      tableActivity.filter(_.memer_id == lift(memberId)).map(_.time_to).max
+    })
+    maxTo.exists(_.isBefore(java.time.LocalDate.now()))
   }
 
   def insertActivity(memberId: Int, timeFrom: java.time.LocalDate, timeTo: java.time.LocalDate, accountType: String): Long = {
-    val q = quote {
-      sql"""INSERT INTO activity (memer_id, time_from, time_to, account_type, amount_paid) VALUES (${lift(memberId)}, ${lift(timeFrom)}, ${lift(timeTo)}, ${lift(accountType)}, NULL)""".as[Insert[Long]]
-    }
-    run(q)
+    run(quote {
+      tableActivity.insertValue(lift(Activity(memberId, timeFrom, timeTo, accountType, None)))
+    })
   }
 
   def setBannedSince(memberId: Int, date: String): Long =
@@ -121,10 +126,9 @@ class MemberDao(dbContext: db.db.DBContext) {
     run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.access -> lift(access)) })
 
   def setMemberUntil(memberId: Int, until: java.time.LocalDate): Long = {
-    val q = quote {
-      sql"""UPDATE activity SET time_to = ${lift(until)} WHERE memer_id = ${lift(memberId)}""".as[Update[Int]]
-    }
-    run(q)
+    run(quote {
+      tableActivity.filter(_.memer_id == lift(memberId)).update(_.time_to -> lift(until))
+    })
   }
 
   def updateMemberStringField(memberId: Int, field: String, value: String): Long = field match {
