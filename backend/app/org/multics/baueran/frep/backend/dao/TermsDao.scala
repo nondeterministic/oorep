@@ -3,20 +3,25 @@ package org.multics.baueran.frep.backend.dao
 import io.getquill._
 import org.multics.baueran.frep.backend.db
 
-case class TermVersionView(id: Long, docType: String, version: String, title: String, contentText: String, contentUrl: Option[String], publishedAt: String)
+case class TermVersionView(id: Long, docType: String, version: String, title: String, contentText: String, contentUrl: Option[String], publishedAt: String, acceptanceCount: Long)
 case class MemberAcceptanceView(docType: String, version: String, title: String, contentText: String, acceptedAt: String)
-
-private case class TermVersionRow(id: Long, doc_type: String, version: String, title: String, content_text: String, content_url: Option[String], published_at: java.time.OffsetDateTime, created_at: java.time.OffsetDateTime)
 
 class TermsDao(dbContext: db.db.DBContext) {
 
   import dbContext._
 
-  private val tableTerms = quote { querySchema[TermVersionRow]("meta.terms_versions") }
-
   def listTerms(): List[TermVersionView] = {
-    run(quote { tableTerms.sortBy(t => (t.doc_type, t.published_at))(Ord(Ord.asc, Ord.desc)) })
-      .map(t => TermVersionView(t.id, t.doc_type, t.version, t.title, t.content_text, t.content_url, t.published_at.toString))
+    val q = quote {
+      sql"""SELECT tv.id AS "_1", tv.doc_type AS "_2", tv.version AS "_3", tv.title AS "_4", tv.content_text AS "_5", tv.content_url AS "_6", tv.published_at::text AS "_7",
+                   COUNT(ma.id) AS "_8"
+            FROM meta.terms_versions tv
+            LEFT JOIN meta.member_acceptances ma ON ma.terms_version_id = tv.id
+            GROUP BY tv.id, tv.doc_type, tv.version, tv.title, tv.content_text, tv.content_url, tv.published_at
+            ORDER BY tv.doc_type ASC, tv.published_at DESC, tv.id DESC""".as[Query[(Long, String, String, String, String, Option[String], String, Long)]]
+    }
+    run(q).map { case (id, docType, version, title, content, url, publishedAt, count) =>
+      TermVersionView(id, docType, version, title, content, url, publishedAt, count)
+    }
   }
 
   def getAcceptancesForMember(memberId: Int): List[MemberAcceptanceView] = {

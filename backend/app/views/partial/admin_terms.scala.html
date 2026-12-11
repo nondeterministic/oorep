@@ -30,6 +30,7 @@
             <th>Version</th>
             <th>Title</th>
             <th>Published</th>
+            <th>Accepted by</th>
             <th></th>
           </tr>
         </thead>
@@ -41,11 +42,12 @@
             <td>@t.version</td>
             <td>@t.title</td>
             <td>@t.publishedAt</td>
+            <td>@t.acceptanceCount</td>
             <td class="text-right" style="white-space: nowrap;">
               <button class="btn btn-sm btn-outline-secondary" data-toggle="modal" data-target="#termModal_@t.id">View</button>
               @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.deleteTerm(t.id), Symbol("style") -> "display:inline;") {
                 @helper.CSRF.formField
-                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                <button type="submit" class="btn btn-sm btn-outline-danger" @if(t.acceptanceCount > 0){disabled title="Cannot delete: referenced by member acceptances"}>Delete</button>
               }
             </td>
           </tr>
