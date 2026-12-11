@@ -39,14 +39,13 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
    - [ ] 0003
    - [ ] 0004
    - [ ] 0006 (as DB admin/superuser)
-4. [ ] **Switch IDP config on prod** (SimpleSAMLphp `authsources.php`) to the join query:
+4. [ ] **Switch IDP config on prod** (SimpleSAMLphp `authsources.php`) to the join query (credential check only; ban/expiry enforced by app):
    ```sql
    SELECT * FROM (
      SELECT m.member_id AS userid, m.member_name, (c.hash = crypt(:password, c.hash)) AS pswmatch
      FROM public.member m
      JOIN auth.credentials c ON c.member_id = m.member_id
      WHERE m.member_name = :username
-       AND (m.bannedsince IS NULL OR m.bannedsince = '')
    ) AS results WHERE pswmatch = TRUE;
    ```
 5. [ ] **Verify login/auth** on prod (real login test).

@@ -45,6 +45,9 @@ package object controllers {
           case Some(member) if member.bannedsince.isDefined =>
             Logger.warn(s"getAuthenticatedUser: BLOCKED banned user uid=${uidStr}.")
             None
+          case Some(member) if memberDao.isMembershipExpired(member.member_id) =>
+            Logger.warn(s"getAuthenticatedUser: BLOCKED expired membership uid=${uidStr}.")
+            None
           case other => other
         }
       case Some(uidStr) if (uidStr.length == 0) =>
