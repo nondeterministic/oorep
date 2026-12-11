@@ -41,14 +41,19 @@ package object controllers {
     request.headers.get("X-Remote-User") match {
       case Some(uidStr) if (uidStr.length > 0 && uidStr.forall(_.isDigit)) =>
         Logger.debug(s"getAuthenticatedUser: SUCCESS: uid: ${uidStr}.")
-        return memberDao.get(uidStr.toInt)
+        memberDao.get(uidStr.toInt) match {
+          case Some(member) if member.bannedsince.isDefined =>
+            Logger.warn(s"getAuthenticatedUser: BLOCKED banned user uid=${uidStr}.")
+            None
+          case other => other
+        }
       case Some(uidStr) if (uidStr.length == 0) =>
         Logger.debug(s"getAuthenticatedUser: DEBUG: uid: ${uidStr}.")
+        None
       case _ =>
         Logger.error(s"getAuthenticatedUser: FAILED: uid: ${request.headers.get("X-Remote-User")}.")
+        None
     }
-
-    None
   }
 
   /**

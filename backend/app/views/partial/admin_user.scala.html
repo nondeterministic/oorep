@@ -1,4 +1,4 @@
-@(m: org.multics.baueran.frep.shared.Member, memberActivity: Option[org.multics.baueran.frep.backend.dao.MemberActivityInfo], canDelete: Boolean)(implicit request: play.api.mvc.RequestHeader)
+@(m: org.multics.baueran.frep.shared.Member, memberActivity: Option[org.multics.baueran.frep.backend.dao.MemberActivityInfo], contentCounts: org.multics.baueran.frep.backend.dao.MemberContentCounts, canDelete: Boolean)(implicit request: play.api.mvc.RequestHeader)
 
 @import org.multics.baueran.frep.shared.MyDate
 @import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -83,6 +83,8 @@
 
           <tr><th>Last seen</th><td>@fmtDate(m.lastseen)</td><td></td></tr>
           <tr><th>Number of logins</th><td>@m.numberoflogins</td><td></td></tr>
+          <tr><th>Files</th><td>@contentCounts.files</td><td></td></tr>
+          <tr><th>Cases</th><td>@contentCounts.cases</td><td></td></tr>
 
           <tr>
             <th>Access</th><td>@fmtOpt(m.access)</td>

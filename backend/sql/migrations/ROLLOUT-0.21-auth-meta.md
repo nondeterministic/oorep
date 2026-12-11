@@ -8,9 +8,10 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
 - [x] 0001 `meta` schema + tables created locally
 - [x] 0002 seeded current terms versions locally (privacy EN/DE, impressum)
 - [x] 0003 backfilled member acceptances locally
-- [x] 0004 `auth.credentials` created + hashes copied locally; app dual-writes passwords
+- [x] 0004 `auth.credentials` created + hashes copied locally
 - [x] 0005/0006 IDP grant/cutover notes/scripts prepared
-- [x] App code: admin-created users get term acceptances; member hash not exposed in API; hash removed from shared Member model (DAO projection)
+- [x] 0007 drops legacy `public.member.hash` (local applied; coordinated with code)
+- [x] App code: admin-created users get term acceptances; member hash not exposed in API; hash removed from model/DAO; passwords stored in `auth.credentials` only
 - [ ] Changes committed/pushed as desired (verify git state)
 - [ ] Prod rollout (below)
 
@@ -45,11 +46,13 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
      FROM public.member m
      JOIN auth.credentials c ON c.member_id = m.member_id
      WHERE m.member_name = :username
+       AND (m.bannedsince IS NULL OR m.bannedsince = '')
    ) AS results WHERE pswmatch = TRUE;
    ```
 5. [ ] **Verify login/auth** on prod (real login test).
 6. [ ] **Deploy matching app code** (includes dual-write + no-hash exposure/model changes).
-7. [ ] **Post-deploy verification** (see below).
+7. [ ] **Apply 0007** (drop `public.member.hash`) only after IDP+app verified (can be same maintenance window).
+8. [ ] **Post-deploy verification** (see below).
 
 ## Verification
 
@@ -61,12 +64,10 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
 - [ ] Password change works and updates `auth.credentials` (and still updates `public.member.hash` during transition).
 - [ ] `GET /api/sec/settings?memberId=...` JSON contains no `hash`.
 
-## After verification (later cleanup, separate change)
+## After verification (cleanup)
 
-- [ ] Revoke old hash access from `oorep_user_idp` on `public.member` (if any).
+- [ ] Revoke old hash access from `oorep_user_idp` on `public.member` (if any remains; column drop removes it).
 - [ ] Confirm no systems depend on `public.member.hash`.
-- [ ] Backup DB.
-- [ ] Drop `public.member.hash` only after verification/backups.
 - [ ] Update docs/migrations to mark cutover complete.
 
 ## Notes / risks

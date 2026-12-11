@@ -15,6 +15,7 @@
 --     FROM public.member m
 --     JOIN auth.credentials c ON c.member_id = m.member_id
 --     WHERE m.member_name = :username
+--       AND (m.bannedsince IS NULL OR m.bannedsince = '')
 --   ) AS results WHERE pswmatch = TRUE;
 --
 -- IMPORTANT: keep oorep_user_idp least-privilege. Do not grant oorep_user access to hashes.

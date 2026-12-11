@@ -44,8 +44,9 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
       memberDao.get(id) match {
         case Some(member) =>
           val memberActivity = memberDao.getMemberActivity(id)
+          val contentCounts = memberDao.getMemberContentCounts(id)
           val canDelete = currentAdmin.member_id != member.member_id && !member.isadmin.contains(true) && !member.access.contains("Private")
-          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
+          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
         case None =>
           NotFound(s"User $id not found.")
       }

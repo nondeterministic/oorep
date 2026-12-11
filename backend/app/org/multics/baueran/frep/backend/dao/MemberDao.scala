@@ -5,6 +5,7 @@ import org.multics.baueran.frep.shared.{Member, MyDate}
 import org.multics.baueran.frep.backend.db
 
 case class MemberActivityInfo(timeFrom: java.time.LocalDate, timeTo: java.time.LocalDate, accountType: String)
+case class MemberContentCounts(files: Long, cases: Long)
 
 class MemberDao(dbContext: db.db.DBContext) {
 
@@ -12,20 +13,14 @@ class MemberDao(dbContext: db.db.DBContext) {
 
   private val tableMember = quote { query[Member] }
 
-  // Stores the hash of `password`. Dual-write during auth-schema transition:
-  // keep public.member.hash for IDP compatibility, also write auth.credentials.
+  // Stores the hash of `password` in auth.credentials.
   def updatePassword(password: String, id: Int) = {
-    val updateMember = quote {
-      sql"""UPDATE member SET hash=(crypt(${lift(password)}, gen_salt('bf'))) WHERE member_id=${lift(id)}"""
-        .as[Update[Long]]
-    }
     val upsertAuth = quote {
       sql"""INSERT INTO auth.credentials (member_id, hash, created_at, updated_at)
             VALUES (${lift(id)}, crypt(${lift(password)}, gen_salt('bf')), now(), now())
             ON CONFLICT (member_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now()"""
         .as[Insert[Long]]
     }
-    run(updateMember)
     run(upsertAuth)
   }
 
@@ -79,11 +74,9 @@ class MemberDao(dbContext: db.db.DBContext) {
   }
 
   def createMember(member: Member): Long = {
-    // public.member.hash is NOT NULL but app no longer keeps hash in Member model.
-    // Insert placeholder hash; real password hash is written immediately via updatePassword() (dual-write).
     val q = quote {
-      sql"""INSERT INTO member (member_id, member_name, hash, realname, email, mobile, country, company, title, student_until, profession, lastseen, numberoflogins, access, isadmin, bannedsince)
-            VALUES (${lift(member.member_id)}, ${lift(member.member_name)}, '', ${lift(member.realname)}, ${lift(member.email)}, ${lift(member.mobile)}, ${lift(member.country)}, ${lift(member.company)}, ${lift(member.title)}, ${lift(member.student_until)}, ${lift(member.profession)}, ${lift(member.lastseen)}, ${lift(member.numberoflogins)}, ${lift(member.access)}, ${lift(member.isadmin)}, ${lift(member.bannedsince)})"""
+      sql"""INSERT INTO member (member_id, member_name, realname, email, mobile, country, company, title, student_until, profession, lastseen, numberoflogins, access, isadmin, bannedsince)
+            VALUES (${lift(member.member_id)}, ${lift(member.member_name)}, ${lift(member.realname)}, ${lift(member.email)}, ${lift(member.mobile)}, ${lift(member.country)}, ${lift(member.company)}, ${lift(member.title)}, ${lift(member.student_until)}, ${lift(member.profession)}, ${lift(member.lastseen)}, ${lift(member.numberoflogins)}, ${lift(member.access)}, ${lift(member.isadmin)}, ${lift(member.bannedsince)})"""
         .as[Insert[Long]]
     }
     run(q)
@@ -95,6 +88,17 @@ class MemberDao(dbContext: db.db.DBContext) {
         .as[Query[(java.time.LocalDate, java.time.LocalDate, String)]]
     }
     run(q).headOption.map { case (from, to, accountType) => MemberActivityInfo(from, to, accountType) }
+  }
+
+  def getMemberContentCounts(memberId: Int): MemberContentCounts = {
+    val q = quote {
+      sql"""SELECT
+              (SELECT COUNT(*) FROM file WHERE member_id = ${lift(memberId)}) AS "_1",
+              (SELECT COUNT(*) FROM caze WHERE member_id = ${lift(memberId)}) AS "_2""""
+        .as[Query[(Long, Long)]]
+    }
+    run(q).headOption.map { case (files, cases) => MemberContentCounts(files, cases) }
+      .getOrElse(MemberContentCounts(0, 0))
   }
 
   def insertActivity(memberId: Int, timeFrom: java.time.LocalDate, timeTo: java.time.LocalDate, accountType: String): Long = {
