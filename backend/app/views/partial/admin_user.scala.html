@@ -1,4 +1,4 @@
-@(m: org.multics.baueran.frep.shared.Member, memberActivity: Option[org.multics.baueran.frep.backend.dao.MemberActivityInfo], contentCounts: org.multics.baueran.frep.backend.dao.MemberContentCounts, maxFilesOverride: Option[Int], maxCasesOverride: Option[Int], settings: org.multics.baueran.frep.backend.dao.SystemSettings, canDelete: Boolean)(implicit request: play.api.mvc.RequestHeader)
+@(m: org.multics.baueran.frep.shared.Member, memberActivity: Option[org.multics.baueran.frep.backend.dao.MemberActivityInfo], contentCounts: org.multics.baueran.frep.backend.dao.MemberContentCounts, maxFilesOverride: Option[Int], maxCasesOverride: Option[Int], settings: org.multics.baueran.frep.backend.dao.SystemSettings, acceptances: List[org.multics.baueran.frep.backend.dao.MemberAcceptanceView], canDelete: Boolean)(implicit request: play.api.mvc.RequestHeader)
 
 @import org.multics.baueran.frep.shared.MyDate
 @import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -79,6 +79,20 @@
           <tr>
             <th>Account type</th><td>@{memberActivity.map(a => if (a.accountType != null && a.accountType.trim.nonEmpty) a.accountType else "-").getOrElse("-")}</td>
             <td class="text-right"><button class="btn btn-sm btn-outline-secondary" disabled>Edit</button></td>
+          </tr>
+
+          <tr>
+            <th>Accepted terms</th>
+            <td>
+              @if(acceptances.isEmpty) {
+                <span class="text-muted">-</span>
+              } else {
+                @for((a, idx) <- acceptances.zipWithIndex) {
+                  <a href="#" data-toggle="modal" data-target="#acceptanceModal_@idx">@a.docType (@a.version)</a>@if(idx < acceptances.size - 1){, }
+                }
+              }
+            </td>
+            <td></td>
           </tr>
 
           <tr><th>Last seen</th><td>@fmtDate(m.lastseen)</td><td></td></tr>
@@ -305,6 +319,26 @@
     </div>
   </div>
 </div>
+
+@for((a, idx) <- acceptances.zipWithIndex) {
+<div class="modal fade" id="acceptanceModal_@idx" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">@a.title (@a.version)</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">@a.docType &middot; accepted: @a.acceptedAt</p>
+        <pre style="white-space: pre-wrap;">@a.contentText</pre>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+}
 
 <div class="modal fade" id="deleteUserModal" tabindex="-1" role="dialog" aria-hidden="true">
   <div class="modal-dialog" role="document">

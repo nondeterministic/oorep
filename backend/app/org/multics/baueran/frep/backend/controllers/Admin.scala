@@ -2,7 +2,7 @@ package org.multics.baueran.frep.backend.controllers
 
 import javax.inject._
 import play.api.mvc._
-import org.multics.baueran.frep.backend.dao.{MemberDao, SystemSettingsDao}
+import org.multics.baueran.frep.backend.dao.{MemberDao, SystemSettingsDao, TermsDao}
 import org.multics.baueran.frep.backend.db.db.DBContext
 import org.multics.baueran.frep.shared.{MyDate, Member}
 import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -13,6 +13,7 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   private val Logger = play.api.Logger(this.getClass)
   private val memberDao = new MemberDao(dbContext)
   private val systemSettingsDao = new SystemSettingsDao(dbContext)
+  private val termsDao = new TermsDao(dbContext)
 
   private def adminOnly(request: Request[AnyContent])(f: => Result): Result =
     getAuthenticatedUser(request) match {
@@ -48,8 +49,9 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
           val contentCounts = memberDao.getMemberContentCounts(id)
           val (maxFilesOverride, maxCasesOverride) = systemSettingsDao.getMemberOverrides(id)
           val settings = systemSettingsDao.getSystemSettings()
+          val acceptances = termsDao.getAcceptancesForMember(id)
           val canDelete = currentAdmin.member_id != member.member_id && !member.isadmin.contains(true) && !member.access.contains("Private")
-          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, maxFilesOverride, maxCasesOverride, settings, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
+          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, maxFilesOverride, maxCasesOverride, settings, acceptances, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
         case None =>
           NotFound(s"User $id not found.")
       }
@@ -124,6 +126,49 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
     adminOnly(request) {
       val s = systemSettingsDao.getSystemSettings()
       Ok(views.html.index_static_content(request, views.html.partial.admin_settings.render(s, request), "OOREP - Admin - Settings"))
+    }
+  }
+
+  def terms() = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      val terms = termsDao.listTerms()
+      Ok(views.html.index_static_content(request, views.html.partial.admin_terms.render(terms, request), "OOREP - Admin - Terms"))
+    }
+  }
+
+  def createTerm() = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      def p(name: String) = formParam(request, name).map(_.trim).getOrElse("")
+      def opt(name: String) = formParam(request, name).map(_.trim).filter(_.nonEmpty)
+      val docType = p("doc_type")
+      val version = p("version")
+      val title = p("title")
+      val contentText = p("content_text")
+      val publishedAt = p("published_at")
+      val contentUrl = opt("content_url")
+      if (List(docType, version, title, contentText, publishedAt).exists(_.isEmpty))
+        BadRequest("Missing required fields.")
+      else {
+        try {
+          termsDao.createTerm(docType, version, title, contentText, contentUrl, publishedAt)
+          Redirect(routes.Admin.terms())
+        } catch {
+          case e: Throwable =>
+            BadRequest(s"Could not create term: ${e.getMessage}")
+        }
+      }
+    }
+  }
+
+  def deleteTerm(id: Long) = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      try {
+        termsDao.deleteTerm(id)
+        Redirect(routes.Admin.terms())
+      } catch {
+        case _: Throwable =>
+          Redirect(routes.Admin.terms().url + "?delete_error=linked")
+      }
     }
   }
 

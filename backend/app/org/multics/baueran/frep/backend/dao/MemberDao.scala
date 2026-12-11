@@ -157,7 +157,11 @@ class MemberDao(dbContext: db.db.DBContext) {
     val q = quote {
       sql"""INSERT INTO meta.member_acceptances (member_id, doc_type, terms_version_id, accepted_at, user_agent)
             SELECT ${lift(memberId)}, tv.doc_type, tv.id, now(), 'admin-created'
-            FROM meta.terms_versions tv""".as[Insert[Long]]
+            FROM (
+              SELECT DISTINCT ON (doc_type) id, doc_type
+              FROM meta.terms_versions
+              ORDER BY doc_type, published_at DESC, id DESC
+            ) tv""".as[Insert[Long]]
     }
     run(q)
   }

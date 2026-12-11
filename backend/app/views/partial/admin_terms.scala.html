@@ -1,0 +1,125 @@
+@(terms: List[org.multics.baueran.frep.backend.dao.TermVersionView])(implicit request: play.api.mvc.RequestHeader)
+
+@import helper._
+
+<div class="container" style="padding-top: 100px; padding-bottom: 100px;">
+  <div class="row mb-3">
+    <div class="col">
+      <p class="mb-3">
+        <a href="/admin">Admin</a> - <a href="/admin/terms">Terms / policies</a>
+      </p>
+      <h2 class="freetext">
+        <span class="oi oi-document" style="color:#dc3545;" title="Terms" aria-hidden="true"></span>
+        Terms / policies
+      </h2>
+      <p class="text-muted">Stored policy/terms versions. Current signup/acceptance records reference these versions.</p>
+      <button class="btn btn-sm btn-primary" data-toggle="modal" data-target="#createTermModal">Create new term version</button>
+      @if(request.getQueryString("delete_error").contains("linked")) {
+        <div class="alert alert-danger mt-3" role="alert">Cannot delete: this term version is already referenced by member acceptances.</div>
+      }
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <table class="table table-sm table-striped">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Type</th>
+            <th>Version</th>
+            <th>Title</th>
+            <th>Published</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+        @for(t <- terms) {
+          <tr>
+            <td>@t.id</td>
+            <td>@t.docType</td>
+            <td>@t.version</td>
+            <td>@t.title</td>
+            <td>@t.publishedAt</td>
+            <td class="text-right" style="white-space: nowrap;">
+              <button class="btn btn-sm btn-outline-secondary" data-toggle="modal" data-target="#termModal_@t.id">View</button>
+              @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.deleteTerm(t.id), Symbol("style") -> "display:inline;") {
+                @helper.CSRF.formField
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              }
+            </td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="createTermModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Create term version</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.createTerm()) {
+        @helper.CSRF.formField
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="doc_type">Document type</label>
+            <select class="form-control" id="doc_type" name="doc_type" required>
+              <option value="privacy_policy_en">privacy_policy_en</option>
+              <option value="privacy_policy_de">privacy_policy_de</option>
+              <option value="impressum">impressum</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="version">Version</label>
+            <input class="form-control" id="version" name="version" placeholder="e.g. 2026-12-11" required />
+          </div>
+          <div class="form-group">
+            <label for="title">Title</label>
+            <input class="form-control" id="title" name="title" required />
+          </div>
+          <div class="form-group">
+            <label for="published_at">Published at (YYYY-MM-DD)</label>
+            <input class="form-control" id="published_at" name="published_at" placeholder="2026-12-11" required />
+          </div>
+          <div class="form-group">
+            <label for="content_url">Content URL (optional)</label>
+            <input class="form-control" id="content_url" name="content_url" placeholder="/cookies" />
+          </div>
+          <div class="form-group">
+            <label for="content_text">Content text</label>
+            <textarea class="form-control" id="content_text" name="content_text" rows="12" required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create</button>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+
+@for(t <- terms) {
+<div class="modal fade" id="termModal_@t.id" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">@t.title (@t.version)</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted">@t.docType @if(t.contentUrl.isDefined){ &middot; @t.contentUrl.get }</p>
+        <pre style="white-space: pre-wrap;">@t.contentText</pre>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+}
