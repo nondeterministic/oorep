@@ -163,7 +163,7 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
         val member = Member(
           member_id = id,
           member_name = memberName,
-          hash = "", // will be set by updatePassword
+          hash = "", // not stored via model; password set via updatePassword()
           realname = realName,
           email = email,
           mobile = opt("mobile"),
@@ -185,6 +185,7 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
         val memberUntil = opt("member_until").flatMap(s => try Some(java.time.LocalDate.parse(s)) catch { case _: Throwable => None }).getOrElse(java.time.LocalDate.parse("2099-12-31"))
         val accountType = opt("account_type").getOrElse("standard")
         memberDao.insertActivity(id, memberSince, memberUntil, accountType)
+        memberDao.recordAllCurrentTermAcceptances(id)
 
         Redirect(routes.Admin.user(id))
       }

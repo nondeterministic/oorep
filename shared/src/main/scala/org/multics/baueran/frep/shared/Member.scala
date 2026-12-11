@@ -5,7 +5,7 @@ import io.circe.{ Decoder, Encoder }
 
 case class Member(member_id: Int,
                   member_name: String,
-                  hash: String,
+                  hash: String = "",
                   realname: String,
                   email: String,
                   mobile: Option[String] = None,
@@ -33,10 +33,7 @@ object Member {
         case Right(d) => d
         case _ => return Left(DecodingFailure("Member decoding failed: member_name.", c.history))
       }
-      val hash = c.downField("hash").as[String] match {
-        case Right(d) => d
-        case _ => return Left(DecodingFailure("Member decoding failed: hash.", c.history))
-      }
+      val hash = c.downField("hash").as[String].getOrElse("")
       val realname = c.downField("realname").as[String] match {
         case Right(d) => d
         case _ => return Left(DecodingFailure("Member decoding failed: realname.", c.history))
@@ -80,7 +77,6 @@ object Member {
     def apply(m: Member): Json = Json.obj(
       ("member_id", Json.fromInt(m.member_id)),
       ("member_name", Json.fromString(m.member_name)),
-      ("hash", Json.fromString(m.hash)),
       ("realname", Json.fromString(m.realname)),
       ("email", Json.fromString(m.email)),
       ("mobile", m.mobile match {

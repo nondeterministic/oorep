@@ -12,33 +12,43 @@ class MemberDao(dbContext: db.db.DBContext) {
 
   private val tableMember = quote { query[Member] }
 
-  // Stores the hash of `password` in the member table of database
+  // Stores the hash of `password`. Dual-write during auth-schema transition:
+  // keep public.member.hash for IDP compatibility, also write auth.credentials.
   def updatePassword(password: String, id: Int) = {
-    val rawInsert = quote {
+    val updateMember = quote {
       sql"""UPDATE member SET hash=(crypt(${lift(password)}, gen_salt('bf'))) WHERE member_id=${lift(id)}"""
         .as[Update[Long]]
     }
-    run(rawInsert)
+    val upsertAuth = quote {
+      sql"""INSERT INTO auth.credentials (member_id, hash, created_at, updated_at)
+            VALUES (${lift(id)}, crypt(${lift(password)}, gen_salt('bf')), now(), now())
+            ON CONFLICT (member_id) DO UPDATE SET hash = EXCLUDED.hash, updated_at = now()"""
+        .as[Insert[Long]]
+    }
+    run(updateMember)
+    run(upsertAuth)
   }
+
+  private def redact(m: Member): Member = m.copy(hash = "")
 
   def get(id: Int): Option[Member] = {
     val select = quote {
       tableMember.filter(_.member_id == lift(id))
     }
     run(select) match {
-      case member :: Nil => Some(member)
+      case member :: Nil => Some(redact(member))
       case _ => None
     }
   }
 
   def getFromEmail(email: String) = {
     val select = quote{ query[Member].filter(_.email == lift(email)) }
-    run(select)
+    run(select).map(redact)
   }
 
   def getFromUsername(username: String) = {
     val select = quote{ query[Member].filter(_.member_name == lift(username)) }
-    run(select)
+    run(select).map(redact)
   }
 
   def setLastSeen(memberId: Int, date: MyDate) = {
@@ -62,7 +72,7 @@ class MemberDao(dbContext: db.db.DBContext) {
   }
 
   def getAll(): List[Member] = {
-    run(quote { tableMember.sortBy(_.member_id) })
+    run(quote { tableMember.sortBy(_.member_id) }).map(redact)
   }
 
   def nextMemberId(): Int = {
@@ -128,6 +138,15 @@ class MemberDao(dbContext: db.db.DBContext) {
     case "profession" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.profession -> lift(Option.empty[String])) })
     case "student_until" => run(quote { tableMember.filter(_.member_id == lift(memberId)).update(_.student_until -> lift(Option.empty[String])) })
     case _ => 0L
+  }
+
+  def recordAllCurrentTermAcceptances(memberId: Int): Long = {
+    val q = quote {
+      sql"""INSERT INTO meta.member_acceptances (member_id, doc_type, terms_version_id, accepted_at, user_agent)
+            SELECT ${lift(memberId)}, tv.doc_type, tv.id, now(), 'admin-created'
+            FROM meta.terms_versions tv""".as[Insert[Long]]
+    }
+    run(q)
   }
 
   def hardDeleteMember(memberId: Int): Long = {
