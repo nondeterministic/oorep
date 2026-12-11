@@ -1,0 +1,63 @@
+@(items: List[org.multics.baueran.frep.backend.dao.AuditLogRow], page: Int, pageSize: Int, total: Long)(implicit request: play.api.mvc.RequestHeader)
+
+@totalPages = @{ math.max(1, ((total + pageSize - 1) / pageSize).toInt) }
+@prevPage = @{ if (page > 1) page - 1 else 1 }
+@nextPage = @{ if (page < totalPages) page + 1 else totalPages }
+
+<div class="container" style="padding-top: 100px; padding-bottom: 100px;">
+  <div class="row mb-3">
+    <div class="col">
+      <p class="mb-3">
+        <a href="/admin">Admin</a> - <a href="/admin/audit">Audit log</a>
+      </p>
+      <h2 class="freetext">
+        <span class="oi oi-list" style="color:#dc3545;" title="Audit" aria-hidden="true"></span>
+        Audit log
+      </h2>
+      <p class="text-muted">Admin and account-related actions. Newest first.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <table class="table table-sm table-striped">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Actor</th>
+            <th>Action</th>
+            <th>Target</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+        @for(e <- items) {
+          <tr>
+            <td style="white-space: nowrap;">@e.created_at</td>
+            <td>@{e.actor_name.getOrElse("-")} @if(e.actor_id.isDefined){<span class="text-muted">(#@e.actor_id.get)</span>}</td>
+            <td>@e.action</td>
+            <td>@{e.target_type.getOrElse("-")} @{e.target_id.map(id => s"#$id").getOrElse("")}</td>
+            <td>@{e.details.getOrElse("-")}</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+
+      <div class="d-flex justify-content-between align-items-center">
+        <div class="text-muted">Page @page of @totalPages (@total entries)</div>
+        <div>
+          @if(page <= 1) {
+            <a class="btn btn-sm btn-outline-secondary disabled" href="#">Prev</a>
+          } else {
+            <a class="btn btn-sm btn-outline-secondary" href="/admin/audit?page=@prevPage">Prev</a>
+          }
+          @if(page >= totalPages) {
+            <a class="btn btn-sm btn-outline-secondary disabled" href="#">Next</a>
+          } else {
+            <a class="btn btn-sm btn-outline-secondary" href="/admin/audit?page=@nextPage">Next</a>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

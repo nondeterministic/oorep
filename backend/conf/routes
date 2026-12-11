@@ -40,6 +40,7 @@ POST    /admin/settings                     org.multics.baueran.frep.backend.con
 GET     /admin/terms                        org.multics.baueran.frep.backend.controllers.Admin.terms()
 POST    /admin/terms/create                 org.multics.baueran.frep.backend.controllers.Admin.createTerm()
 POST    /admin/terms/:id/delete             org.multics.baueran.frep.backend.controllers.Admin.deleteTerm(id: Long)
+GET     /admin/audit                        org.multics.baueran.frep.backend.controllers.Admin.auditLog(page: Int ?= 1)
 GET     /admin/users                        org.multics.baueran.frep.backend.controllers.Admin.users()
 POST    /admin/users/create                 org.multics.baueran.frep.backend.controllers.Admin.createUser()
 GET     /admin/users/:id                    org.multics.baueran.frep.backend.controllers.Admin.user(id: Int)
