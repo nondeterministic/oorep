@@ -109,6 +109,7 @@
                     </a>
                     <div class="dropdown-menu dropdown-menu-right">
                         @if(org.multics.baueran.frep.backend.controllers.getAuthenticatedUser(request).exists(_.isadmin.contains(true))) {
+                            <span id="oorep_is_admin" style="display:none"></span>
                             @if(request.path.startsWith("/admin")) {
                                 <a class="dropdown-item text-nowrap" href="/">
                                     <span class="oi oi-wrench" style="color:#dc3545;" title="Exit admin mode" aria-hidden="true"></span>

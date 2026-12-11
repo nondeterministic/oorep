@@ -66,7 +66,8 @@ case class MMSection(id: Int,
 
   def render(prefix: String, hideSections: Boolean, symptomString: String, indent: Int,
              expandedSectionIds: scala.collection.mutable.Set[Int] = scala.collection.mutable.Set.empty,
-             collapsedSectionIds: scala.collection.mutable.Set[Int] = scala.collection.mutable.Set.empty) = {
+             collapsedSectionIds: scala.collection.mutable.Set[Int] = scala.collection.mutable.Set.empty,
+             adminEdit: Boolean = false) = {
     val isExpanded = if (hideSections) expandedSectionIds.contains(id) else !collapsedSectionIds.contains(id)
 
     val headingDiv =
@@ -100,7 +101,11 @@ case class MMSection(id: Int,
             span(scalatags.JsDom.all.id:=s"${prefix}_collapse_section_${id}_span", `type`:=s"${prefix}_mm_section_chevron_span", cls:="oi oi-chevron-right", style:="font-size: 14px;", title:="Show more...", aria.hidden:="true")
         ),
         div(style:="padding:5px;",
-          b(s"${heading.getOrElse("")}")
+          b(s"${heading.getOrElse("")}"),
+          if (adminEdit)
+            a(cls:="badge badge-danger ml-2", href:=s"/admin/mm/section/${id}", title:="Edit section", style:="font-size:10px;")("edit")
+          else
+            span()
         )
       )
 

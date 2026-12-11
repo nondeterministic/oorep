@@ -1,0 +1,57 @@
+@(section: org.multics.baueran.frep.shared.MMSection, chapter: org.multics.baueran.frep.shared.MMChapter, info: org.multics.baueran.frep.shared.MMInfo, remedy: org.multics.baueran.frep.shared.Remedy, saved: Boolean)(implicit request: play.api.mvc.RequestHeader)
+
+@import helper._
+
+<div class="container" style="padding-top: 100px; padding-bottom: 100px;">
+  <div class="row mb-3">
+    <div class="col">
+      <p class="mb-3">
+        <a href="/admin">Admin</a> - MM section @section.id
+      </p>
+      <h2 class="freetext">
+        <span class="oi oi-pencil" style="color:#dc3545;" title="Edit" aria-hidden="true"></span>
+        Edit materia medica section
+      </h2>
+      <p class="text-muted">
+        <strong>@info.abbrev</strong> — @info.displaytitle.getOrElse(info.fulltitle.getOrElse(info.abbrev))
+        &middot; Remedy: @remedy.nameAbbrev (@remedy.nameLong)
+        &middot; Chapter: @chapter.heading
+      </p>
+      @if(saved) {
+        <div class="alert alert-success" role="alert">Saved.</div>
+      }
+    </div>
+  </div>
+
+  <div class="row mb-3">
+    <div class="col">
+      <table class="table table-sm">
+        <tbody>
+          <tr><th style="width: 20%;">Section ID</th><td>@section.id</td></tr>
+          <tr><th>MM chapter ID</th><td>@section.mmchapter_id</td></tr>
+          <tr><th>Depth</th><td>@section.depth</td></tr>
+          <tr><th>Parent section ID</th><td>@if(section.parent_sec_id.isDefined){<a href="/admin/mm/section/@section.parent_sec_id.get">@section.parent_sec_id.get</a>} else {-}</td></tr>
+          <tr><th>Successor section ID</th><td>@if(section.succ_sec_id.isDefined){<a href="/admin/mm/section/@section.succ_sec_id.get">@section.succ_sec_id.get</a>} else {-}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.updateMMSection(section.id)) {
+        @helper.CSRF.formField
+        <div class="form-group">
+          <label for="heading">Heading</label>
+          <input class="form-control" id="heading" name="heading" value="@section.heading.getOrElse("")" />
+        </div>
+        <div class="form-group">
+          <label for="content">Content</label>
+          <textarea class="form-control" id="content" name="content" rows="14">@section.content.getOrElse("")</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a class="btn btn-secondary" href="/show_mm?materiaMedica=@info.abbrev&symptom=&page=0&hideSections=false&remedyString=@remedy.nameAbbrev">Back to MM</a>
+      }
+    </div>
+  </div>
+</div>

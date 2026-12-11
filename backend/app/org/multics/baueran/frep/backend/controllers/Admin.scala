@@ -2,7 +2,7 @@ package org.multics.baueran.frep.backend.controllers
 
 import javax.inject._
 import play.api.mvc._
-import org.multics.baueran.frep.backend.dao.{AuditDao, AuditLogEntry, MemberDao, SystemSettingsDao, TermsDao}
+import org.multics.baueran.frep.backend.dao.{AuditDao, AuditLogEntry, MMDao, MemberDao, SystemSettingsDao, TermsDao}
 import org.multics.baueran.frep.backend.db.db.DBContext
 import org.multics.baueran.frep.shared.{MyDate, Member}
 import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -15,6 +15,7 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   private val systemSettingsDao = new SystemSettingsDao(dbContext)
   private val termsDao = new TermsDao(dbContext)
   private val auditDao = new AuditDao(dbContext)
+  private val mmDao = new MMDao(dbContext)
 
   private def adminOnly(request: Request[AnyContent])(f: => Result): Result =
     getAuthenticatedUser(request) match {
@@ -349,6 +350,26 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
             Redirect(routes.Admin.users())
           }
       }
+    }
+  }
+
+  def editMMSection(id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      mmDao.getSectionContext(id) match {
+        case Some((section, chapter, info, remedy)) =>
+          Ok(views.html.index_static_content(request, views.html.partial.admin_mm_section.render(section, chapter, info, remedy, request.flash.get("saved").contains("1"), request), s"OOREP - Admin - MM section ${id}"))
+        case None =>
+          NotFound(s"MM section $id not found.")
+      }
+    }
+  }
+
+  def updateMMSection(id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      val heading = formParam(request, "heading").map(_.trim).filter(_.nonEmpty)
+      val content = formParam(request, "content").map(_.trim).filter(_.nonEmpty)
+      mmDao.updateSection(id, heading, content)
+      Redirect(routes.Admin.editMMSection(id)).flashing("saved" -> "1")
     }
   }
 

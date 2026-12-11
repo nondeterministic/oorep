@@ -257,4 +257,23 @@ class MMDao(dbContext: db.db.DBContext) {
     Some(MMAllSearchResults(searchResultsForOnePageOnly, allSectionsPerChapter))
   }
 
+  def getSection(sectionId: Int): Option[MMSection] =
+    run(quote { query[MMSection].filter(_.id == lift(sectionId)) }).headOption
+
+  def getSectionContext(sectionId: Int): Option[(MMSection, MMChapter, MMInfo, Remedy)] = {
+    run(quote {
+      query[MMSection]
+        .join(query[MMChapter]).on(_.mmchapter_id == _.id)
+        .join(query[MMInfo]).on { case ((_, c), i) => c.mminfo_id == i.id }
+        .join(query[Remedy]).on { case (((_, c), _), r) => c.remedy_id == r.id }
+        .filter { case (((s, _), _), _) => s.id == lift(sectionId) }
+    }).headOption.map { case (((s, c), i), r) => (s, c, i, r) }
+  }
+
+  def updateSection(sectionId: Int, heading: Option[String], content: Option[String]): Long = {
+    run(quote {
+      query[MMSection].filter(_.id == lift(sectionId)).update(_.heading -> lift(heading), _.content -> lift(content))
+    })
+  }
+
 }

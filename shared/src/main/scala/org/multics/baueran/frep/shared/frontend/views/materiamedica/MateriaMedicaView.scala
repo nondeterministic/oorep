@@ -239,7 +239,7 @@ object MateriaMedicaView extends TabView {
           ),
         ),
 
-        _sectionHits.map(_.render(_prefix, _allSectionsHide, _latestSymptomString.getOrElse(""), _materiaMedicas, doLookup, _expandedMMSectionIds, _collapsedMMSectionIds))
+        _sectionHits.map(_.render(_prefix, _allSectionsHide, _latestSymptomString.getOrElse(""), _materiaMedicas, doLookup, _expandedMMSectionIds, _collapsedMMSectionIds, dom.document.getElementById("oorep_is_admin") != null))
 
       )
     }

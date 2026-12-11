@@ -39,7 +39,8 @@ case class MMSearchResult(abbrev: String, remedy_id: Int, remedy_fullname: Strin
 
   def render(prefix: String, hideSections: com.raquo.laminar.api.L.Var[Boolean], symptomString: String, materiaMedicas: MateriaMedicas, doLookup: (String, String, Option[Int], Option[String]) => Unit,
              expandedSectionIds: scala.collection.mutable.Set[Int] = scala.collection.mutable.Set.empty,
-             collapsedSectionIds: scala.collection.mutable.Set[Int] = scala.collection.mutable.Set.empty) = {
+             collapsedSectionIds: scala.collection.mutable.Set[Int] = scala.collection.mutable.Set.empty,
+             adminEdit: Boolean = false) = {
 
     def getTopMostSection() = result_sections.find(sec => sec.parent_sec_id == None)
     def getChildren(currSec: MMSection) = {
@@ -69,14 +70,14 @@ case class MMSearchResult(abbrev: String, remedy_id: Int, remedy_fullname: Strin
           )
         else
           div(
-            currSec.render(prefix, hideSections.now(), symptomString, indent, expandedSectionIds, collapsedSectionIds),
+            currSec.render(prefix, hideSections.now(), symptomString, indent, expandedSectionIds, collapsedSectionIds, adminEdit),
             div(name:=s"parent_${currSec.id}", cls:=s"collapse ${if (isExpanded(currSec.id)) "show" else "hide"}", `type`:=s"${prefix}_mm_section_span",
               div(style:="padding-left:20px;", children.map(renderEntireChapterFromRoot(_, indent + 1)))
             )
           )
       }
       else
-        currSec.render(prefix, hideSections.now(), symptomString, indent, expandedSectionIds, collapsedSectionIds)
+        currSec.render(prefix, hideSections.now(), symptomString, indent, expandedSectionIds, collapsedSectionIds, adminEdit)
     }
 
     val remedy = materiaMedicas.get(abbrev) match {
@@ -185,7 +186,7 @@ case class MMSearchResult(abbrev: String, remedy_id: Int, remedy_fullname: Strin
       div(cls:="card-body",
         // Some symptom search...
         if (getTopMostSection() == None) {
-          result_sections.sortBy(_.id).map(_.render(prefix, hideSections.now(), symptomString, 0, expandedSectionIds, collapsedSectionIds))
+          result_sections.sortBy(_.id).map(_.render(prefix, hideSections.now(), symptomString, 0, expandedSectionIds, collapsedSectionIds, adminEdit))
         }
         // Displaying a remedy chapter in its entirety...
         else
