@@ -1,0 +1,35 @@
+@(s: org.multics.baueran.frep.backend.dao.SystemSettings)(implicit request: play.api.mvc.RequestHeader)
+
+@import helper._
+
+<div class="container" style="padding-top: 100px; padding-bottom: 100px;">
+  <div class="row mb-3">
+    <div class="col">
+      <p class="mb-3">
+        <a href="/admin">Admin</a> - <a href="/admin/settings">System settings</a>
+      </p>
+      <h2 class="freetext">
+        <span class="oi oi-cog" style="color:#dc3545;" title="Settings" aria-hidden="true"></span>
+        System settings
+      </h2>
+      <p class="text-muted">Defaults applied to new and existing users unless overridden per user.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-6">
+      @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.updateSettings()) {
+        @helper.CSRF.formField
+        <div class="form-group">
+          <label for="max_files_per_user">Max files per user (default)</label>
+          <input type="number" min="1" class="form-control" id="max_files_per_user" name="max_files_per_user" value="@s.maxFilesPerUser" required />
+        </div>
+        <div class="form-group">
+          <label for="max_cases_per_file">Max cases per file (default)</label>
+          <input type="number" min="1" class="form-control" id="max_cases_per_file" name="max_cases_per_file" value="@s.maxCasesPerFile" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Save</button>
+      }
+    </div>
+  </div>
+</div>

@@ -51,9 +51,9 @@ object NewFileModal extends OorepHtmlElement {
               DescriptionTextArea.setText("")
               NewFileModal.CloseButton.click()
             })
-            .onFailure((_) => {
+            .onFailure((msg: String) => {
               if (Notify.noAlertsVisible())
-                new Notify("tempFeedbackAlert", "Saving file failed. Make sure file ID is unique!")
+                new Notify("tempFeedbackAlert", if (msg != null && msg.nonEmpty) msg else "Saving file failed. Make sure file ID is unique!")
             })
             .post(currFIle.get.asJson.toString())
         }

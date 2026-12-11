@@ -57,6 +57,10 @@ object AddToFileModal extends FileModal("AddToFileModal__") with OorepHtmlElemen
                     case Left(err) => println("AddToFileModal: Parsing of case (is it JSON?): " + err)
                   }
                 })
+                .onFailure((msg: String) => {
+                  if (org.multics.baueran.frep.shared.frontend.Notify.noAlertsVisible())
+                    new org.multics.baueran.frep.shared.frontend.Notify("tempFeedbackAlert", if (msg != null && msg.nonEmpty) msg else "Saving case failed.")
+                })
                 .post(
                   "fileId" -> selected_file_id.getOrElse(-1).toString(),
                   "case" -> caze.asJson.toString()
@@ -64,7 +68,6 @@ object AddToFileModal extends FileModal("AddToFileModal__") with OorepHtmlElemen
             case None =>
               println("ERROR: AddToFileModal: no case description available to complete operation. This should never have happened.")
           }
-          CloseButton.click()
         }
       )
     }

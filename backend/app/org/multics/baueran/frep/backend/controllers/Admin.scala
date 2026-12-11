@@ -2,7 +2,7 @@ package org.multics.baueran.frep.backend.controllers
 
 import javax.inject._
 import play.api.mvc._
-import org.multics.baueran.frep.backend.dao.MemberDao
+import org.multics.baueran.frep.backend.dao.{MemberDao, SystemSettingsDao}
 import org.multics.baueran.frep.backend.db.db.DBContext
 import org.multics.baueran.frep.shared.{MyDate, Member}
 import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -12,6 +12,7 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
 
   private val Logger = play.api.Logger(this.getClass)
   private val memberDao = new MemberDao(dbContext)
+  private val systemSettingsDao = new SystemSettingsDao(dbContext)
 
   private def adminOnly(request: Request[AnyContent])(f: => Result): Result =
     getAuthenticatedUser(request) match {
@@ -45,8 +46,10 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
         case Some(member) =>
           val memberActivity = memberDao.getMemberActivity(id)
           val contentCounts = memberDao.getMemberContentCounts(id)
+          val (maxFilesOverride, maxCasesOverride) = systemSettingsDao.getMemberOverrides(id)
+          val settings = systemSettingsDao.getSystemSettings()
           val canDelete = currentAdmin.member_id != member.member_id && !member.isadmin.contains(true) && !member.access.contains("Private")
-          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
+          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, maxFilesOverride, maxCasesOverride, settings, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
         case None =>
           NotFound(s"User $id not found.")
       }
@@ -113,6 +116,46 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
           }
         case None =>
           BadRequest("member_until is required.")
+      }
+    }
+  }
+
+  def settings() = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      val s = systemSettingsDao.getSystemSettings()
+      Ok(views.html.index_static_content(request, views.html.partial.admin_settings.render(s, request), "OOREP - Admin - Settings"))
+    }
+  }
+
+  def updateSettings() = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      def pInt(name: String) = formParam(request, name).map(_.trim).filter(_.nonEmpty).flatMap(v => scala.util.Try(v.toInt).toOption)
+      val maxFiles = pInt("max_files_per_user")
+      val maxCases = pInt("max_cases_per_file")
+      (maxFiles, maxCases) match {
+        case (Some(f), Some(c)) if f > 0 && c > 0 =>
+          systemSettingsDao.updateSystemSettings(f, c)
+          Redirect(routes.Admin.settings())
+        case _ =>
+          BadRequest("Invalid settings values (must be positive integers).")
+      }
+    }
+  }
+
+  def setUserQuota(id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      def raw(name: String) = formParam(request, name).map(_.trim).getOrElse("")
+      def parsed(name: String): Either[String, Option[Int]] = {
+        val v = raw(name)
+        if (v.isEmpty) Right(None)
+        else scala.util.Try(v.toInt).toEither.left.map(_ => "invalid").flatMap(i => if (i > 0) Right(Some(i)) else Left("invalid"))
+      }
+      (parsed("max_files_override"), parsed("max_cases_per_file_override")) match {
+        case (Right(files), Right(cases)) =>
+          systemSettingsDao.setMemberOverrides(id, files, cases)
+          userDetailRedirect(id)
+        case _ =>
+          BadRequest("Invalid quota values (must be positive integers or empty).")
       }
     }
   }

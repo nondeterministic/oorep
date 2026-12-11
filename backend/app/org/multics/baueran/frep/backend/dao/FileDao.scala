@@ -20,6 +20,16 @@ class FileDao(dbContext: db.db.DBContext) {
     })
   }
 
+  def countFilesForMember(memberId: Int): Long = {
+    val q = quote { sql"""SELECT COUNT(*) FROM file WHERE member_id = ${lift(memberId)}""".as[Query[Long]] }
+    run(q).headOption.getOrElse(0L)
+  }
+
+  def countCasesInFile(fileId: Int): Int = {
+    val q = quote { sql"""SELECT COALESCE(array_length(case_ids, 1), 0) FROM file WHERE id = ${lift(fileId)}""".as[Query[Int]] }
+    run(q).headOption.getOrElse(0)
+  }
+
   // TODO: This, unfortunately, is a super slow method and needs improvement!!
   def getFIle(id: Int) = {
     try {

@@ -9,6 +9,7 @@ import scala.util.{Failure, Success}
 import org.multics.baueran.frep._
 import shared.{CazeRubric, CazeRubricJsonHelper, Caze, EmailHistory, FIle, MyDate, PasswordChangeRequest, Member}
 import backend.db.db.DBContext
+import org.multics.baueran.frep.backend.dao.SystemSettingsDao
 
 import io.circe.syntax.*
 import io.circe.Json
@@ -206,7 +207,12 @@ class Post @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abs
                   Logger.error(err)
                   Forbidden(err)
                 } else if (newCaseId < 0) {
-                  cazeDao.insert(caze) match {
+                  val systemSettingsDao = new SystemSettingsDao(dbContext)
+                  val maxCases = systemSettingsDao.getEffectiveMaxCasesPerFile(caze.member_id)
+                  val currentCases = fileDao.countCasesInFile(fileId.toInt)
+                  if (currentCases >= maxCases) {
+                    BadRequest(s"Max. number of cases reached (${maxCases}).")
+                  } else cazeDao.insert(caze) match {
                     case Some(newCase) => {
                       newCaseId = newCase.id
 
@@ -286,8 +292,12 @@ class Post @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abs
               Logger.error( err)
               Forbidden(err)
             } else {
-              // File headers must be unique
-              if (fileDao.getAllFilesWithHeader(file.header).length == 0)
+              val systemSettingsDao = new SystemSettingsDao(dbContext)
+              val maxFiles = systemSettingsDao.getEffectiveMaxFilesForMember(file.member_id)
+              val currentFiles = fileDao.countFilesForMember(file.member_id)
+              if (currentFiles >= maxFiles)
+                BadRequest(s"Max. number of files reached (${maxFiles}).")
+              else if (fileDao.getAllFilesWithHeader(file.header).length == 0)
                 Ok(fileDao.insert(file).toString())
               else
                 Conflict("Error inserting file, file with that name/header probably already exists.")

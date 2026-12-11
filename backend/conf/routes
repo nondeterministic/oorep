@@ -35,6 +35,8 @@ GET     /show_mm                            org.multics.baueran.frep.backend.con
 
 GET     /                                   org.multics.baueran.frep.backend.controllers.Get.serve_static_html(page="index")
 GET     /admin                              org.multics.baueran.frep.backend.controllers.Get.admin()
+GET     /admin/settings                     org.multics.baueran.frep.backend.controllers.Admin.settings()
+POST    /admin/settings                     org.multics.baueran.frep.backend.controllers.Admin.updateSettings()
 GET     /admin/users                        org.multics.baueran.frep.backend.controllers.Admin.users()
 POST    /admin/users/create                 org.multics.baueran.frep.backend.controllers.Admin.createUser()
 GET     /admin/users/:id                    org.multics.baueran.frep.backend.controllers.Admin.user(id: Int)
@@ -45,6 +47,7 @@ POST    /admin/users/:id/access             org.multics.baueran.frep.backend.con
 POST    /admin/users/:id/member-until       org.multics.baueran.frep.backend.controllers.Admin.setMemberUntil(id: Int)
 POST    /admin/users/:id/field              org.multics.baueran.frep.backend.controllers.Admin.updateField(id: Int)
 POST    /admin/users/:id/password           org.multics.baueran.frep.backend.controllers.Admin.changePassword(id: Int)
+POST    /admin/users/:id/quota              org.multics.baueran.frep.backend.controllers.Admin.setUserQuota(id: Int)
 POST    /admin/users/:id/delete             org.multics.baueran.frep.backend.controllers.Admin.deleteUser(id: Int)
 GET     /:page                              org.multics.baueran.frep.backend.controllers.Get.serve_static_html(page:String)
 
