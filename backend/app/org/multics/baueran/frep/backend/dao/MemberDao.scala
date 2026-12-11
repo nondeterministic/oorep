@@ -29,26 +29,24 @@ class MemberDao(dbContext: db.db.DBContext) {
     run(upsertAuth)
   }
 
-  private def redact(m: Member): Member = m.copy(hash = "")
-
   def get(id: Int): Option[Member] = {
     val select = quote {
       tableMember.filter(_.member_id == lift(id))
     }
     run(select) match {
-      case member :: Nil => Some(redact(member))
+      case member :: Nil => Some(member)
       case _ => None
     }
   }
 
   def getFromEmail(email: String) = {
     val select = quote{ query[Member].filter(_.email == lift(email)) }
-    run(select).map(redact)
+    run(select)
   }
 
   def getFromUsername(username: String) = {
     val select = quote{ query[Member].filter(_.member_name == lift(username)) }
-    run(select).map(redact)
+    run(select)
   }
 
   def setLastSeen(memberId: Int, date: MyDate) = {
@@ -72,7 +70,7 @@ class MemberDao(dbContext: db.db.DBContext) {
   }
 
   def getAll(): List[Member] = {
-    run(quote { tableMember.sortBy(_.member_id) }).map(redact)
+    run(quote { tableMember.sortBy(_.member_id) })
   }
 
   def nextMemberId(): Int = {
@@ -81,7 +79,14 @@ class MemberDao(dbContext: db.db.DBContext) {
   }
 
   def createMember(member: Member): Long = {
-    run(quote { tableMember.insertValue(lift(member)) })
+    // public.member.hash is NOT NULL but app no longer keeps hash in Member model.
+    // Insert placeholder hash; real password hash is written immediately via updatePassword() (dual-write).
+    val q = quote {
+      sql"""INSERT INTO member (member_id, member_name, hash, realname, email, mobile, country, company, title, student_until, profession, lastseen, numberoflogins, access, isadmin, bannedsince)
+            VALUES (${lift(member.member_id)}, ${lift(member.member_name)}, '', ${lift(member.realname)}, ${lift(member.email)}, ${lift(member.mobile)}, ${lift(member.country)}, ${lift(member.company)}, ${lift(member.title)}, ${lift(member.student_until)}, ${lift(member.profession)}, ${lift(member.lastseen)}, ${lift(member.numberoflogins)}, ${lift(member.access)}, ${lift(member.isadmin)}, ${lift(member.bannedsince)})"""
+        .as[Insert[Long]]
+    }
+    run(q)
   }
 
   def getMemberActivity(memberId: Int): Option[MemberActivityInfo] = {

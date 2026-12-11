@@ -163,7 +163,6 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
         val member = Member(
           member_id = id,
           member_name = memberName,
-          hash = "", // not stored via model; password set via updatePassword()
           realname = realName,
           email = email,
           mobile = opt("mobile"),
