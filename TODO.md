@@ -92,6 +92,7 @@ Goal: separate concerns by privilege and domain, while keeping production safe.
 - [ ] Rebuild/restart local app after latest code changes and retest login/create/password/ban.
 - [ ] Ensure IDP config in all envs uses banned-user exclusion.
 - [ ] After cutover: remove `public.member.hash` (separate migration, after backups/verification).
+- [ ] (Optional, later) DB privilege hardening: document/tighten `oorep_user` grants (least privilege). Stronger option: move password updates to a `SECURITY DEFINER` function and revoke direct `auth.credentials` access from `oorep_user` (more involved; defer unless needed).
 
 ## Open questions / decisions
 - Exact table names/columns for legal acceptances and terms versions (currently `meta.*`).
