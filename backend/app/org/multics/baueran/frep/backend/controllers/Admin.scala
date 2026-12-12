@@ -2,7 +2,7 @@ package org.multics.baueran.frep.backend.controllers
 
 import javax.inject._
 import play.api.mvc._
-import org.multics.baueran.frep.backend.dao.{AuditDao, AuditLogEntry, MMDao, MemberDao, SystemSettingsDao, TermsDao}
+import org.multics.baueran.frep.backend.dao.{AuditDao, AuditLogEntry, MMDao, MemberDao, RepertoryDao, SystemSettingsDao, TermsDao}
 import org.multics.baueran.frep.backend.db.db.DBContext
 import org.multics.baueran.frep.shared.{MyDate, Member}
 import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -16,6 +16,7 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   private val termsDao = new TermsDao(dbContext)
   private val auditDao = new AuditDao(dbContext)
   private val mmDao = new MMDao(dbContext)
+  private val repertoryDao = new RepertoryDao(dbContext)
 
   private def adminOnly(request: Request[AnyContent])(f: => Result): Result =
     getAuthenticatedUser(request) match {
@@ -365,11 +366,131 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   }
 
   def updateMMSection(id: Int) = Action { implicit request: Request[AnyContent] =>
-    adminOnly(request) {
-      val heading = formParam(request, "heading").map(_.trim).filter(_.nonEmpty)
+    adminOnlyMember(request) { currentAdmin =>
+      val heading = formParam(request, "heading").map(_.trim.replaceAll("\\s+", " ")).filter(_.nonEmpty)
       val content = formParam(request, "content").map(_.trim).filter(_.nonEmpty)
       mmDao.updateSection(id, heading, content)
+      audit(currentAdmin, "mm.section_updated", Some("mm_section"), Some(id.toString))
       Redirect(routes.Admin.editMMSection(id)).flashing("saved" -> "1")
+    }
+  }
+
+  private def normalizeOneLine(s: String): String = s.trim.replaceAll("\\s+", " ")
+
+  private def normalizeRemedyToken(s: String): String =
+    s.trim.toLowerCase.replace(".", "").replace(" ", "")
+
+  private def canonicalRemediesText(weighted: List[org.multics.baueran.frep.shared.WeightedRemedy]): String =
+    weighted.sortBy(w => (-w.weight, w.remedy.nameAbbrev.toLowerCase, w.remedy.id))
+      .map(w => s"${w.remedy.nameAbbrev} (${w.weight})")
+      .mkString(", ")
+
+  private def parseRubricRemedies(input: String, allRemedies: List[org.multics.baueran.frep.shared.Remedy]): Either[String, List[(Int, Int)]] = {
+    import scala.util.boundary, boundary.break
+
+    val trimmed = input.trim
+    if (trimmed.isEmpty) Right(Nil)
+    else {
+      val tokens = trimmed.split(",", -1).toList.map(_.trim)
+      if (tokens.exists(_.isEmpty)) Left("Invalid remedies format: empty entry (check commas/spaces).")
+      else {
+        val byNorm = allRemedies.groupBy(r => normalizeRemedyToken(r.nameAbbrev))
+        val seen = scala.collection.mutable.LinkedHashSet[Int]()
+        val parsed = scala.collection.mutable.ListBuffer[(Int, Int)]()
+        val entryPattern = """^\s*(.*?)\s*\(\s*([+-]?\d+)\s*\)\s*$""".r
+
+        boundary[Either[String, List[(Int, Int)]]] {
+          for (token <- tokens) {
+            token match {
+              case entryPattern(nameRaw, weightRaw) =>
+                val name = nameRaw.trim
+                if (name.isEmpty) break(Left(s"Invalid remedy entry '$token': remedy name is missing."))
+                val weight =
+                  try weightRaw.toInt
+                  catch { case _: NumberFormatException => break(Left(s"Invalid remedy entry '$token': weight must be an integer.")) }
+                if (weight < 1) break(Left(s"Invalid remedy entry '$token': weight must be >= 1."))
+                val norm = normalizeRemedyToken(name)
+                if (norm.isEmpty) break(Left(s"Invalid remedy entry '$token': remedy name is missing."))
+                byNorm.get(norm) match {
+                  case None =>
+                    break(Left(s"Unknown remedy abbrev '$name' in entry '$token'."))
+                  case Some(matches) if matches.size > 1 =>
+                    break(Left(s"Ambiguous remedy abbrev '$name' in entry '$token'."))
+                  case Some(remedy :: Nil) =>
+                    if (!seen.add(remedy.id)) break(Left(s"Duplicate remedy '${remedy.nameAbbrev}' (entered as '$name')."))
+                    parsed += ((remedy.id, weight))
+                  case Some(_) =>
+                    break(Left(s"Unknown remedy abbrev '$name' in entry '$token'."))
+                }
+              case _ =>
+                break(Left(s"Invalid remedy entry '$token'. Expected format like 'Sulph. (3)'."))
+            }
+          }
+          Right(parsed.toList)
+        }
+      }
+    }
+  }
+
+  private def renderRubricEditPage(request: Request[AnyContent],
+                                   rubric: org.multics.baueran.frep.shared.Rubric,
+                                   chapter: Option[org.multics.baueran.frep.shared.Chapter],
+                                   pathValue: String,
+                                   fullPathValue: String,
+                                   texttValue: String,
+                                   remediesValue: String,
+                                   errorMessage: Option[String] = None,
+                                   confirmEmptyRemedies: Boolean = false,
+                                   saved: Boolean = false): Result = {
+    val allRemedies = repertoryDao.getAllRemedies()
+    Ok(views.html.index_static_content(request, views.html.partial.admin_rubric.render(rubric, chapter, allRemedies, pathValue, fullPathValue, texttValue, remediesValue, errorMessage, confirmEmptyRemedies, saved, request), s"OOREP - Admin - Rubric ${rubric.abbrev}/${rubric.id}"))
+  }
+
+  def editRubric(abbrev: String, id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminOnly(request) {
+      repertoryDao.getRubricContext(abbrev, id) match {
+        case Some((rubric, chapter)) =>
+          val remedies = repertoryDao.getRubricWeightedRemedies(rubric.abbrev, rubric.id)
+          renderRubricEditPage(request, rubric, chapter,
+            rubric.path.getOrElse(""), rubric.fullPath, rubric.textt.getOrElse(""),
+            canonicalRemediesText(remedies), saved = request.flash.get("saved").contains("1"))
+        case None =>
+          NotFound(s"Rubric $abbrev/$id not found.")
+      }
+    }
+  }
+
+  def updateRubric(abbrev: String, id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminOnlyMember(request) { currentAdmin =>
+      repertoryDao.getRubricContext(abbrev, id) match {
+        case None => NotFound(s"Rubric $abbrev/$id not found.")
+        case Some((rubric, chapter)) =>
+          val path = normalizeOneLine(formParam(request, "path").getOrElse(""))
+          val fullPath = rubric.fullPath
+          val textt = Option(normalizeOneLine(formParam(request, "textt").getOrElse(""))).filter(_.nonEmpty)
+          val remediesText = formParam(request, "remedies").getOrElse("")
+          val confirmEmpty = formParam(request, "confirm_empty_remedies").contains("1")
+
+          if (path.isEmpty) {
+            renderRubricEditPage(request, rubric, chapter, path, fullPath, textt.getOrElse(""), remediesText,
+              errorMessage = Some("Path is required."))
+          } else {
+            val allRemedies = repertoryDao.getAllRemedies()
+            parseRubricRemedies(remediesText, allRemedies) match {
+              case Left(err) =>
+                renderRubricEditPage(request, rubric, chapter, path, fullPath, textt.getOrElse(""), remediesText,
+                  errorMessage = Some(err))
+              case Right(parsed) if parsed.isEmpty && !confirmEmpty =>
+                renderRubricEditPage(request, rubric, chapter, path, fullPath, textt.getOrElse(""), remediesText,
+                  errorMessage = Some("Remedies list is empty. Confirm the warning to save an empty remedies list."),
+                  confirmEmptyRemedies = true)
+              case Right(parsed) =>
+                repertoryDao.updateRubricAndRemedies(rubric.abbrev, rubric.id, rubric.chapterId, Some(path), textt, parsed)
+                audit(currentAdmin, "rubric.updated", Some("rubric"), Some(s"${rubric.abbrev}:${rubric.id}"), Some(s"remedies=${parsed.size}"))
+                Redirect(routes.Admin.editRubric(abbrev, id)).flashing("saved" -> "1")
+            }
+          }
+      }
     }
   }
 

@@ -138,6 +138,13 @@ object RepertoryView extends TabView {
     def resultRow(resultToBeAdded: CazeRubric) = {
       implicit def crToCR(cr: CazeRubric): BetterCaseRubric = new BetterCaseRubric(cr)
 
+      def adminEditLink(r: CazeRubric): Frag =
+        if (dom.document.getElementById("oorep_is_admin") == null) raw("")
+        else r.subRubrics.headOption match {
+          case Some(sr) => a(cls := "badge badge-danger", href := s"/admin/rubric/${sr.rubric.abbrev}/${sr.rubric.id}", title := "Edit rubric", style := "font-size:10px; margin-left:6px;")("edit")
+          case None => raw("")
+        }
+
       val remedies = resultToBeAdded.getFormattedRemedyNames(_remedyFormat.get())
 
       // If there is an open case, add the case ID to the displayed case rubric,
@@ -149,7 +156,7 @@ object RepertoryView extends TabView {
 
       if (remedies.size > 0)
         tr(
-          td(result.fullPath, style:="width:35%;"),
+          td(result.fullPath, raw("&nbsp;"), adminEditLink(result), style:="width:35%;"),
           td(if (remedies.size <= 1) remedies else remedies.init.flatMap(r => Seq[Frag](r, ", ")) ++ Seq(remedies.last)),
           td(cls := "text-right", cls := "minimal-column",
             button(cls := "btn btn-sm btn-secondary", `type` := "button", id := ("addBut_" + result.toString()),
@@ -170,7 +177,7 @@ object RepertoryView extends TabView {
         )
       else
         tr(
-          td(result.fullPath, style := "width:35%;"),
+          td(result.fullPath, raw("&nbsp;"), adminEditLink(result), style := "width:35%;"),
           td(),
           td()
         )

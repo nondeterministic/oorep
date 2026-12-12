@@ -519,6 +519,10 @@ object RepertoryBrowseView extends TabView {
       )
     )
 
+  private def editIcon(r: RepertoryBrowseRubric): Frag =
+    if (dom.document.getElementById("oorep_is_admin") == null) raw("")
+    else a(cls := "badge badge-danger", href := s"/admin/rubric/${_selectedRepertory}/${r.id}", title := "Edit rubric", style := "font-size:10px; margin-left:6px;")("edit")
+
   private def tooltipFor(r: RepertoryBrowseRubric): String = {
     val fp = Option(r.fullPath).getOrElse("")
     val chText = chaptersForSelected().find(_.chapter.id == r.chapterId).map(_.chapter.text.trim).getOrElse("")
@@ -550,7 +554,8 @@ object RepertoryBrowseView extends TabView {
     if (!hasChildren) {
       div(cls := "rep-browse-node", style := "margin-left: 18px; padding: 2px 0;", title := tip,
         label,
-        plusIcon(node)
+        plusIcon(node),
+        editIcon(node)
       )
     } else {
       div(cls := "rep-browse-node", style := "margin-left: 10px; padding: 2px 0;", title := tip,
@@ -561,6 +566,7 @@ object RepertoryBrowseView extends TabView {
         raw("&nbsp;"),
         label,
         plusIcon(node),
+        editIcon(node),
         div(id := rubricChildrenDomId(node.id), cls := "collapse",
           attr("data-browse-chapter") := chapterId.toString,
           attr("data-children-rendered") := "false",

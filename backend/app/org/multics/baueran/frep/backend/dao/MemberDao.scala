@@ -174,6 +174,7 @@ class MemberDao(dbContext: db.db.DBContext) {
       run(quote { sql"""DELETE FROM file WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
       run(quote { sql"""DELETE FROM passwordchangerequest WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
       run(quote { sql"""DELETE FROM activity WHERE memer_id = ${lift(memberId)}""".as[Delete[Long]] })
+      run(quote { sql"""DELETE FROM meta.member_acceptances WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
       run(quote { sql"""DELETE FROM member WHERE member_id = ${lift(memberId)}""".as[Delete[Long]] })
     }
   }

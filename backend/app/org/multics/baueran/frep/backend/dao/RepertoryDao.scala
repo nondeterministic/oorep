@@ -475,4 +475,44 @@ class RepertoryDao(dbContext: db.db.DBContext) {
     }
   }
 
+  def getRubricContext(abbrev: String, rubricId: Int): Option[(Rubric, Option[Chapter])] = {
+    val safeAbbrev = abbrev.replaceAll("[^0-9A-Za-z\\-]", "")
+    getRubric(rubricId, safeAbbrev).map { rubric =>
+      val chapters = quote { querySchema[Chapter]("chapter", _.text -> "textt") }
+      val chapter = run(quote(chapters.filter(c => c.id == lift(rubric.chapterId) && c.abbrev == lift(rubric.abbrev)))).headOption
+      (rubric, chapter)
+    }
+  }
+
+  def getAllRemedies(): List[Remedy] =
+    run(quote(query[Remedy])).sortBy(r => (r.nameAbbrev.toLowerCase, r.id))
+
+  def getRubricWeightedRemedies(abbrev: String, rubricId: Int): List[WeightedRemedy] = {
+    val safeAbbrev = abbrev.replaceAll("[^0-9A-Za-z\\-]", "")
+    val rubricRemedies = getRubricRemedies(rubricId, safeAbbrev)
+    if (rubricRemedies.isEmpty) Nil
+    else {
+      val remedies = run(quote(query[Remedy].filter(r => liftQuery(rubricRemedies.map(_.remedyId)).contains(r.id))))
+      rubricRemedies.flatMap { rr =>
+        remedies.find(_.id == rr.remedyId).map(rem => WeightedRemedy(rem, rr.weight))
+      }.sortBy(wr => (-wr.weight, wr.remedy.nameAbbrev.toLowerCase, wr.remedy.id))
+    }
+  }
+
+  def updateRubricAndRemedies(abbrev: String, rubricId: Int, chapterId: Int, path: Option[String], textt: Option[String], remedies: List[(Int, Int)]): Unit = {
+    val safeAbbrev = abbrev.replaceAll("[^0-9A-Za-z\\-]", "")
+    transaction {
+      run(quote {
+        query[Rubric]
+          .filter(r => r.id == lift(rubricId) && r.abbrev == lift(safeAbbrev))
+          .update(_.path -> lift(path), _.textt -> lift(textt))
+      })
+      run(quote(query[RubricRemedy].filter(rr => rr.abbrev == lift(safeAbbrev) && rr.rubricId == lift(rubricId)).delete))
+      if (remedies.nonEmpty) {
+        val rows = remedies.map { case (remedyId, weight) => RubricRemedy(safeAbbrev, rubricId, remedyId, weight, chapterId) }
+        run(quote(liftQuery(rows).foreach(r => query[RubricRemedy].insertValue(r))))
+      }
+    }
+  }
+
 }

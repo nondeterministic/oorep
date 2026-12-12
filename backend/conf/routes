@@ -43,6 +43,8 @@ POST    /admin/terms/:id/delete             org.multics.baueran.frep.backend.con
 GET     /admin/audit                        org.multics.baueran.frep.backend.controllers.Admin.auditLog(page: Int ?= 1)
 GET     /admin/mm/section/:id               org.multics.baueran.frep.backend.controllers.Admin.editMMSection(id: Int)
 POST    /admin/mm/section/:id               org.multics.baueran.frep.backend.controllers.Admin.updateMMSection(id: Int)
+GET     /admin/rubric/:abbrev/:id           org.multics.baueran.frep.backend.controllers.Admin.editRubric(abbrev: String, id: Int)
+POST    /admin/rubric/:abbrev/:id           org.multics.baueran.frep.backend.controllers.Admin.updateRubric(abbrev: String, id: Int)
 GET     /admin/users                        org.multics.baueran.frep.backend.controllers.Admin.users()
 POST    /admin/users/create                 org.multics.baueran.frep.backend.controllers.Admin.createUser()
 GET     /admin/users/:id                    org.multics.baueran.frep.backend.controllers.Admin.user(id: Int)
