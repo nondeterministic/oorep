@@ -11,9 +11,15 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
 - [x] 0004 `auth.credentials` created + hashes copied locally
 - [x] 0005/0006 IDP grant/cutover notes/scripts prepared
 - [x] 0007 drops legacy `public.member.hash` (local applied; coordinated with code)
+- [x] 0008 quota settings added locally (`meta.system_settings` + per-member overrides)
+- [x] 0009 audit log added locally (`meta.audit_log`)
+- [x] 0011 system banner field added locally (`meta.system_settings.banner_text`)
+- [x] 0012 member entitlements table added locally (`meta.member_entitlements`, additive/future-facing)
 - [x] App code: admin-created users get term acceptances; member hash not exposed in API; hash removed from model/DAO; passwords stored in `auth.credentials` only
 - [ ] Changes committed/pushed as desired (verify git state)
 - [ ] Prod rollout (below)
+
+Note: migration number `0010` was intentionally skipped (discarded self-registration prep).
 
 ## Before prod rollout
 
@@ -32,6 +38,10 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
    - [ ] Apply `0003_backfill_member_acceptances.sql` (review `accepted_at` semantics)
    - [ ] Apply `0004_create_auth_schema.sql`
    - [ ] Apply `0006_grant_oorep_user_idp_auth_access.sql` as DB admin/superuser
+   - [ ] Apply `0008_add_quota_settings.sql`
+   - [ ] Apply `0009_add_audit_log.sql`
+   - [ ] Apply `0011_add_system_banner.sql`
+   - [ ] Apply `0012_add_member_entitlements.sql`
    - [ ] Verify tables/data/grants (see verification below)
 3. [ ] **Apply same scripts to prod** (same order):
    - [ ] 0001
@@ -39,6 +49,10 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
    - [ ] 0003
    - [ ] 0004
    - [ ] 0006 (as DB admin/superuser)
+   - [ ] 0008
+   - [ ] 0009
+   - [ ] 0011
+   - [ ] 0012
 4. [ ] **Switch IDP config on prod** (SimpleSAMLphp `authsources.php`) to the join query (credential check only; ban/expiry enforced by app):
    ```sql
    SELECT * FROM (
@@ -58,6 +72,9 @@ Rule: **do not copy local DB to prod**. Apply the same versioned scripts to prod
 - [ ] `meta.terms_versions` has the 3 current rows (privacy EN/DE, impressum).
 - [ ] `meta.member_acceptances` has rows for existing members (as intended).
 - [ ] `auth.credentials` row count matches members with passwords.
+- [ ] `meta.system_settings` exists and contains quota defaults (+ optional banner text).
+- [ ] `meta.audit_log` exists and admin actions create rows.
+- [ ] `meta.member_entitlements` exists (empty is fine; future-facing).
 - [ ] IDP login works with new query.
 - [ ] Admin create-user creates term acceptances.
 - [ ] Password change works and updates `auth.credentials` (and still updates `public.member.hash` during transition).
