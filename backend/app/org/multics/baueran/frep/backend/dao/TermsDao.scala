@@ -6,9 +6,34 @@ import org.multics.baueran.frep.backend.db
 case class TermVersionView(id: Long, docType: String, version: String, title: String, contentText: String, contentUrl: Option[String], publishedAt: String, acceptanceCount: Long)
 case class MemberAcceptanceView(docType: String, version: String, title: String, contentText: String, acceptedAt: String)
 
+object TermsPolicy {
+  val ConsentRequiredDocTypes: Set[String] = Set("privacy_policy_en", "privacy_policy_de", "terms_of_service")
+
+  def requiresAcceptance(docType: String): Boolean = ConsentRequiredDocTypes.contains(docType)
+}
+
+private case class TermVersionRow(id: Long, doc_type: String, version: String, title: String, content_text: String, content_url: Option[String], published_at: java.time.OffsetDateTime)
+private case class MemberAcceptanceRow(id: Long, member_id: Int, doc_type: String, terms_version_id: Long, accepted_at: java.time.OffsetDateTime, user_agent: Option[String])
+private case class MemberIdRow(member_id: Int)
+
 class TermsDao(dbContext: db.db.DBContext) {
 
   import dbContext._
+
+  private val termsTable = quote { querySchema[TermVersionRow]("meta.terms_versions") }
+  private val acceptancesTable = quote { querySchema[MemberAcceptanceRow]("meta.member_acceptances") }
+  private val membersTable = quote { querySchema[MemberIdRow]("member") }
+
+  private def latestTermsRows(): List[TermVersionRow] =
+    run(quote(termsTable))
+      .groupBy(_.doc_type)
+      .values
+      .flatMap(_.sortBy(t => (-t.published_at.toInstant.toEpochMilli, -t.id)).headOption)
+      .toList
+      .sortBy(_.doc_type)
+
+  private def latestConsentRequiredTermsRows(): List[TermVersionRow] =
+    latestTermsRows().filter(t => TermsPolicy.requiresAcceptance(t.doc_type))
 
   def listTerms(): List[TermVersionView] = {
     val q = quote {
@@ -25,16 +50,19 @@ class TermsDao(dbContext: db.db.DBContext) {
   }
 
   def getAcceptancesForMember(memberId: Int): List[MemberAcceptanceView] = {
-    val q = quote {
-      sql"""SELECT tv.doc_type AS "_1", tv.version AS "_2", tv.title AS "_3", tv.content_text AS "_4", ma.accepted_at::text AS "_5"
-            FROM meta.member_acceptances ma
-            JOIN meta.terms_versions tv ON tv.id = ma.terms_version_id
-            WHERE ma.member_id = ${lift(memberId)}
-            ORDER BY tv.doc_type ASC, ma.accepted_at DESC""".as[Query[(String, String, String, String, String)]]
-    }
-    run(q).map { case (docType, version, title, content, acceptedAt) =>
-      MemberAcceptanceView(docType, version, title, content, acceptedAt)
-    }
+    val rows = run(quote {
+      acceptancesTable.filter(_.member_id == lift(memberId))
+        .join(termsTable).on(_.terms_version_id == _.id)
+    })
+    rows
+      .groupBy { case (_, tv) => tv.doc_type }
+      .values
+      .flatMap(_.sortBy { case (ma, tv) => (-tv.published_at.toInstant.toEpochMilli, -tv.id, -ma.accepted_at.toInstant.toEpochMilli) }.headOption)
+      .toList
+      .sortBy { case (_, tv) => tv.doc_type }
+      .map { case (ma, tv) =>
+        MemberAcceptanceView(tv.doc_type, tv.version, tv.title, tv.content_text, ma.accepted_at.toString)
+      }
   }
 
   def createTerm(docType: String, version: String, title: String, contentText: String, contentUrl: Option[String], publishedAt: String): Long = {
@@ -46,10 +74,39 @@ class TermsDao(dbContext: db.db.DBContext) {
     run(q)
   }
 
-  def deleteTerm(id: Long): Long = {
-    val q = quote {
-      sql"""DELETE FROM meta.terms_versions WHERE id = ${lift(id)}""".as[Delete[Long]]
+  def deleteTerm(id: Long): Long =
+    run(quote(termsTable.filter(_.id == lift(id)).delete))
+
+  def deleteTermWithAcceptances(id: Long): Long = {
+    transaction {
+      run(quote(acceptancesTable.filter(_.terms_version_id == lift(id)).delete))
+      run(quote(termsTable.filter(_.id == lift(id)).delete))
     }
-    run(q)
+  }
+
+  def getLatestTerms(): List[TermVersionView] =
+    latestTermsRows().map(tv => TermVersionView(tv.id, tv.doc_type, tv.version, tv.title, tv.content_text, tv.content_url, tv.published_at.toString, 0L))
+
+  def getMissingLatestTermsForMember(memberId: Int): List[TermVersionView] = {
+    val latest = latestConsentRequiredTermsRows()
+    if (latest.isEmpty) Nil
+    else {
+      val acceptedTermIds = run(quote {
+        acceptancesTable.filter(_.member_id == lift(memberId)).map(_.terms_version_id)
+      }).toSet
+      latest.filterNot(tv => acceptedTermIds.contains(tv.id))
+        .map(tv => TermVersionView(tv.id, tv.doc_type, tv.version, tv.title, tv.content_text, tv.content_url, tv.published_at.toString, 0L))
+    }
+  }
+
+  def memberIdsMissingLatestTerms(): Set[Int] = {
+    val latestIds = latestConsentRequiredTermsRows().map(_.id).toSet
+    if (latestIds.isEmpty) Set.empty
+    else {
+      val memberIds = run(quote(membersTable.map(_.member_id)))
+      val accepted = run(quote(acceptancesTable.filter(a => liftQuery(latestIds.toList).contains(a.terms_version_id)).map(a => (a.member_id, a.terms_version_id))))
+      val acceptedByMember = accepted.groupBy(_._1).map { case (mid, rows) => mid -> rows.map(_._2).toSet }
+      memberIds.filterNot(mid => latestIds.subsetOf(acceptedByMember.getOrElse(mid, Set.empty[Long]))).toSet
+    }
   }
 }

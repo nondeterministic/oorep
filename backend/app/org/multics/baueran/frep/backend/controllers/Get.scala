@@ -30,6 +30,14 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext, sessionGuard
   emailHistoryDao = new EmailHistoryDao(dbContext)
   repertoryDao = new RepertoryDao(dbContext)
   mmDao = new MMDao(dbContext)
+  private val termsDao = new org.multics.baueran.frep.backend.dao.TermsDao(dbContext)
+
+  private def redirectIfTermsPending(request: Request[AnyContent]): Option[Result] =
+    getAuthenticatedUser(request) match {
+      case Some(member) if termsDao.getMissingLatestTermsForMember(member.member_id).nonEmpty =>
+        Some(Redirect(routes.Get.acceptTermsPage()))
+      case _ => None
+    }
 
   private val Logger = play.api.Logger(this.getClass)
 
@@ -110,18 +118,32 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext, sessionGuard
   }
 
   def serve_static_html(page: String) = Action { implicit request: Request[AnyContent] =>
-    val result = page match {
-      case "index" => Ok(views.html.index_landing(request))
-      case "cookies" => Ok(views.html.index_static_content(request, views.html.partial.cookies.render(), "OOREP - Privacy policy"))
-      case "contact" => Ok(views.html.index_static_content(request, views.html.partial.contact.render(), "OOREP - Contact"))
-      case "datenschutz" => Ok(views.html.index_static_content(request, views.html.partial.datenschutz.render(), "OOREP - Datenschutzerklärung"))
-      case "faq" => Ok(views.html.index_static_content(request, views.html.partial.faq.render(), "OOREP - Frequently asked questions and answers"))
-      case "forgot_password" => Ok(views.html.index_static_content(request, views.html.partial.forgot_password.render(), s"OOREP ${xml.Utility.escape("—")} open online homeopathic repertory"))
-      case "impressum" => Ok(views.html.index_static_content(request, views.html.partial.impressum.render(), "OOREP - Impressum", "de"))
-      case "register" => Ok(views.html.index_static_content(request, views.html.partial.register.render(), "OOREP - Registration"))
-      case _ => NotFound(views.html.defaultpages.notFound("GET", page))
+    val maybeTermsRedirect = if (page == "index") redirectIfTermsPending(request) else None
+    val result = maybeTermsRedirect.getOrElse {
+      page match {
+        case "index" => Ok(views.html.index_landing(request))
+        case "cookies" => Ok(views.html.index_static_content(request, views.html.partial.cookies.render(), "OOREP - Privacy policy"))
+        case "contact" => Ok(views.html.index_static_content(request, views.html.partial.contact.render(), "OOREP - Contact"))
+        case "datenschutz" => Ok(views.html.index_static_content(request, views.html.partial.datenschutz.render(), "OOREP - Datenschutzerklärung"))
+        case "faq" => Ok(views.html.index_static_content(request, views.html.partial.faq.render(), "OOREP - Frequently asked questions and answers"))
+        case "forgot_password" => Ok(views.html.index_static_content(request, views.html.partial.forgot_password.render(), s"OOREP ${xml.Utility.escape("—")} open online homeopathic repertory"))
+        case "impressum" => Ok(views.html.index_static_content(request, views.html.partial.impressum.render(), "OOREP - Impressum", "de"))
+        case "register" => Ok(views.html.index_static_content(request, views.html.partial.register.render(), "OOREP - Registration"))
+        case _ => NotFound(views.html.defaultpages.notFound("GET", page))
+      }
     }
     withAnonymousSession(result, request)
+  }
+
+  def acceptTermsPage() = Action { implicit request: Request[AnyContent] =>
+    getAuthenticatedUser(request) match {
+      case Some(member) =>
+        val missing = termsDao.getMissingLatestTermsForMember(member.member_id)
+        if (missing.isEmpty) Redirect(serverUrl(request))
+        else withAnonymousSession(Ok(views.html.index_static_content(request, views.html.partial.accept_terms.render(missing, request), "OOREP - Accept terms")), request)
+      case None =>
+        Unauthorized("Authentication required.")
+    }
   }
 
   def changePassword(pcrId: String) = Action { implicit request: Request[AnyContent] =>

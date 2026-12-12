@@ -38,17 +38,14 @@
         @for(t <- terms) {
           <tr>
             <td>@t.id</td>
-            <td>@t.docType</td>
+            <td>@t.docType @if(org.multics.baueran.frep.backend.dao.TermsPolicy.requiresAcceptance(t.docType)) {<span class="badge badge-info">consent</span>} else {<span class="badge badge-secondary">info</span>}</td>
             <td>@t.version</td>
             <td>@t.title</td>
             <td>@t.publishedAt</td>
             <td>@t.acceptanceCount</td>
             <td class="text-right" style="white-space: nowrap;">
               <button class="btn btn-sm btn-outline-secondary" data-toggle="modal" data-target="#termModal_@t.id">View</button>
-              @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.deleteTerm(t.id), Symbol("style") -> "display:inline;") {
-                @helper.CSRF.formField
-                <button type="submit" class="btn btn-sm btn-outline-danger" @if(t.acceptanceCount > 0){disabled title="Cannot delete: referenced by member acceptances"}>Delete</button>
-              }
+              <button class="btn btn-sm btn-outline-danger" data-toggle="modal" data-target="#deleteTermModal_@t.id">Delete</button>
             </td>
           </tr>
         }
@@ -71,9 +68,10 @@
           <div class="form-group">
             <label for="doc_type">Document type</label>
             <select class="form-control" id="doc_type" name="doc_type" required>
-              <option value="privacy_policy_en">privacy_policy_en</option>
-              <option value="privacy_policy_de">privacy_policy_de</option>
-              <option value="impressum">impressum</option>
+              <option value="privacy_policy_en">privacy_policy_en (requires user acceptance)</option>
+              <option value="privacy_policy_de">privacy_policy_de (requires user acceptance)</option>
+              <option value="terms_of_service">terms_of_service (requires user acceptance)</option>
+              <option value="impressum">impressum (no user acceptance)</option>
             </select>
           </div>
           <div class="form-group">
@@ -120,6 +118,36 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+}
+
+@for(t <- terms) {
+<div class="modal fade" id="deleteTermModal_@t.id" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Delete term version</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        @if(org.multics.baueran.frep.backend.dao.TermsPolicy.requiresAcceptance(t.docType) && t.acceptanceCount > 0) {
+          <div class="alert alert-warning" role="alert">
+            <strong>Warning:</strong> @t.acceptanceCount user(s) have accepted this term version. Deleting it will also remove those acceptance records.
+          </div>
+        }
+        <p>Delete <strong>@t.docType</strong> version <strong>@t.version</strong> (@t.title)?</p>
+        <p class="text-muted small mb-0">This cannot be undone.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+        @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Admin.deleteTerm(t.id), Symbol("style") -> "display:inline;") {
+          @helper.CSRF.formField
+          <input type="hidden" name="confirm" value="1" />
+          <button type="submit" class="btn btn-danger">Delete</button>
+        }
       </div>
     </div>
   </div>

@@ -21,6 +21,8 @@ import scala.util.{Left, Right} // For pattern matching on the Either result
 class Post @Inject()(cc: ControllerComponents, dbContext: DBContext) extends AbstractController(cc) with ServerUrl {
 
   private val Logger = play.api.Logger(this.getClass)
+  private val termsDao = new org.multics.baueran.frep.backend.dao.TermsDao(dbContext)
+  private val auditDao = new org.multics.baueran.frep.backend.dao.AuditDao(dbContext)
 
   def submitNewPassword() = Action { implicit request: Request[AnyContent] =>
     val errorMessage = s"Update of password failed. Please go back to main page ${serverUrl(request)} and try again, if you still want to change your password."
@@ -308,6 +310,28 @@ class Post @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Abs
       }
       case None =>
         Unauthorized("Post: saveFile(): not authenticated.")
+    }
+  }
+
+  def acceptTerms() = Action { implicit request: Request[AnyContent] =>
+    getAuthenticatedUser(request) match {
+      case Some(member) =>
+        val missing = termsDao.getMissingLatestTermsForMember(member.member_id)
+        if (missing.nonEmpty) {
+          memberDao.recordAllCurrentTermAcceptances(member.member_id, "self-accepted")
+          auditDao.log(org.multics.baueran.frep.backend.dao.AuditLogEntry(Some(member.member_id), Some(member.member_name), "terms.accepted", Some("member"), Some(member.member_id.toString), Some(s"accepted=${missing.map(t => s"${t.docType}:${t.version}").mkString(",")}")) )
+        }
+        Redirect(serverUrl(request))
+      case None => Unauthorized("Authentication required.")
+    }
+  }
+
+  def declineTerms() = Action { implicit request: Request[AnyContent] =>
+    getAuthenticatedUser(request) match {
+      case Some(member) =>
+        auditDao.log(org.multics.baueran.frep.backend.dao.AuditLogEntry(Some(member.member_id), Some(member.member_name), "terms.declined", Some("member"), Some(member.member_id.toString), None))
+        Redirect(routes.Get.logout())
+      case None => Redirect(serverUrl(request))
     }
   }
 

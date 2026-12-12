@@ -12,6 +12,13 @@
      ██║ ╚████║███████╗╚███╔███╔╝███████║
      ╚═╝  ╚═══╝╚══════╝ ╚══╝╚══╝ ╚══════╝
 
+v0.21.0                                under development
+--------------------------------------------------------
+- Main features:
+  - Admin interface
+  - Audit log
+  - Major database schema updates for admin interface & audit log
+
 v0.20.0                  Sat Dec  5 01:31:29 PM CET 2026
 --------------------------------------------------------
 - Main features:

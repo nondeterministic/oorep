@@ -30,6 +30,9 @@ GET     /assets/*file                       controllers.Assets.versioned(path="/
 GET     /favicon.ico                        controllers.Assets.at(path="/public/html", file="favicon.ico")
 
 GET     /change_password                    org.multics.baueran.frep.backend.controllers.Get.changePassword(id: String)
+GET     /accept_terms                       org.multics.baueran.frep.backend.controllers.Get.acceptTermsPage()
+POST    /accept_terms                       org.multics.baueran.frep.backend.controllers.Post.acceptTerms()
+POST    /decline_terms                      org.multics.baueran.frep.backend.controllers.Post.declineTerms()
 GET     /show                               org.multics.baueran.frep.backend.controllers.Get.show(repertory: String, symptom: String, page: Int, remedyString: String, minWeight: Int, chapterId: Int ?= -1)
 GET     /show_mm                            org.multics.baueran.frep.backend.controllers.Get.showMM(materiaMedica: String, symptom: String, page: Int, hideSections: Boolean, remedyString: String)
 
@@ -50,6 +53,7 @@ POST    /admin/users/create                 org.multics.baueran.frep.backend.con
 GET     /admin/users/:id                    org.multics.baueran.frep.backend.controllers.Admin.user(id: Int)
 POST    /admin/users/:id/ban                org.multics.baueran.frep.backend.controllers.Admin.banUser(id: Int)
 POST    /admin/users/:id/unban              org.multics.baueran.frep.backend.controllers.Admin.unbanUser(id: Int)
+POST    /admin/users/:id/status             org.multics.baueran.frep.backend.controllers.Admin.setAccountStatus(id: Int)
 POST    /admin/users/:id/admin              org.multics.baueran.frep.backend.controllers.Admin.setAdminFlag(id: Int)
 POST    /admin/users/:id/access             org.multics.baueran.frep.backend.controllers.Admin.setAccess(id: Int)
 POST    /admin/users/:id/member-until       org.multics.baueran.frep.backend.controllers.Admin.setMemberUntil(id: Int)

@@ -18,23 +18,27 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   private val mmDao = new MMDao(dbContext)
   private val repertoryDao = new RepertoryDao(dbContext)
 
+  private def redirectIfTermsPending(member: org.multics.baueran.frep.shared.Member): Option[Result] =
+    if (termsDao.getMissingLatestTermsForMember(member.member_id).nonEmpty) Some(Redirect(routes.Get.acceptTermsPage()))
+    else None
+
   private def adminOnly(request: Request[AnyContent])(f: => Result): Result =
     getAuthenticatedUser(request) match {
-      case Some(member) if member.isadmin.contains(true) => f
+      case Some(member) if member.isadmin.contains(true) => redirectIfTermsPending(member).getOrElse(f)
       case Some(_) => Forbidden("Admin access required.")
       case None => Unauthorized("Authentication required.")
     }
 
   private def adminOnlyMember(request: Request[AnyContent])(f: org.multics.baueran.frep.shared.Member => Result): Result =
     getAuthenticatedUser(request) match {
-      case Some(member) if member.isadmin.contains(true) => f(member)
+      case Some(member) if member.isadmin.contains(true) => redirectIfTermsPending(member).getOrElse(f(member))
       case Some(_) => Forbidden("Admin access required.")
       case None => Unauthorized("Authentication required.")
     }
 
   private def adminMember(request: Request[AnyContent])(f: org.multics.baueran.frep.shared.Member => Result): Result =
     getAuthenticatedUser(request) match {
-      case Some(member) if member.isadmin.contains(true) => f(member)
+      case Some(member) if member.isadmin.contains(true) => redirectIfTermsPending(member).getOrElse(f(member))
       case Some(_) => Forbidden("Admin access required.")
       case None => Unauthorized("Authentication required.")
     }
@@ -50,7 +54,8 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
   def users() = Action { implicit request: Request[AnyContent] =>
     adminOnly(request) {
       val members = memberDao.getAll()
-      Ok(views.html.index_static_content(request, views.html.partial.admin_users.render(members, request), "OOREP - Admin - Users"))
+      val missingTerms = termsDao.memberIdsMissingLatestTerms()
+      Ok(views.html.index_static_content(request, views.html.partial.admin_users.render(members, missingTerms, request), "OOREP - Admin - Users"))
     }
   }
 
@@ -63,8 +68,9 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
           val (maxFilesOverride, maxCasesOverride) = systemSettingsDao.getMemberOverrides(id)
           val settings = systemSettingsDao.getSystemSettings()
           val acceptances = termsDao.getAcceptancesForMember(id)
+          val missingLatestTerms = termsDao.getMissingLatestTermsForMember(id).nonEmpty
           val canDelete = currentAdmin.member_id != member.member_id && !member.isadmin.contains(true) && !member.access.contains("Private")
-          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, maxFilesOverride, maxCasesOverride, settings, acceptances, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
+          Ok(views.html.index_static_content(request, views.html.partial.admin_user.render(member, memberActivity, contentCounts, maxFilesOverride, maxCasesOverride, settings, acceptances, missingLatestTerms, canDelete, request), s"OOREP - Admin - User ${member.member_id}"))
         case None =>
           NotFound(s"User $id not found.")
       }
@@ -88,6 +94,42 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
       memberDao.clearBannedSince(id)
       audit(currentAdmin, "user.unbanned", Some("member"), Some(id.toString))
       userDetailRedirect(id)
+    }
+  }
+
+  def setAccountStatus(id: Int) = Action { implicit request: Request[AnyContent] =>
+    adminMember(request) { currentAdmin =>
+      formParam(request, "status").map(_.trim.toLowerCase) match {
+        case Some("active") =>
+          memberDao.clearBannedSince(id)
+          if (memberDao.isMembershipExpired(id))
+            memberDao.setMemberUntil(id, java.time.LocalDate.parse("2099-12-31"))
+          audit(currentAdmin, "user.status_changed", Some("member"), Some(id.toString), Some("status=active"))
+          userDetailRedirect(id)
+        case Some("banned") =>
+          if (currentAdmin.member_id == id) BadRequest("You cannot ban yourself.")
+          else {
+            memberDao.setBannedSince(id, new MyDate().toString())
+            audit(currentAdmin, "user.status_changed", Some("member"), Some(id.toString), Some("status=banned"))
+            userDetailRedirect(id)
+          }
+        case Some("expired") =>
+          if (currentAdmin.member_id == id) BadRequest("You cannot expire your own account.")
+          else {
+            memberDao.clearBannedSince(id)
+            memberDao.setMemberUntil(id, java.time.LocalDate.now().minusDays(1))
+            audit(currentAdmin, "user.status_changed", Some("member"), Some(id.toString), Some("status=expired"))
+            userDetailRedirect(id)
+          }
+        case Some("unverified") =>
+          if (currentAdmin.member_id == id) BadRequest("You cannot change your own account to unverified.")
+          else {
+            memberDao.setBannedSince(id, "UNVERIFIED")
+            audit(currentAdmin, "user.status_changed", Some("member"), Some(id.toString), Some("status=unverified"))
+            userDetailRedirect(id)
+          }
+        case _ => BadRequest("Invalid status.")
+      }
     }
   }
 
@@ -190,10 +232,14 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
 
   def deleteTerm(id: Long) = Action { implicit request: Request[AnyContent] =>
     adminOnlyMember(request) { currentAdmin =>
+      val confirm = formParam(request, "confirm").contains("1")
       try {
-        termsDao.deleteTerm(id)
-        audit(currentAdmin, "terms.deleted", Some("terms_version"), Some(id.toString))
-        Redirect(routes.Admin.terms())
+        val deleted = if (confirm) termsDao.deleteTermWithAcceptances(id) else termsDao.deleteTerm(id)
+        if (deleted == 0L) NotFound("Term not found.")
+        else {
+          audit(currentAdmin, "terms.deleted", Some("terms_version"), Some(id.toString), if (confirm) Some("with_acceptances=true") else None)
+          Redirect(routes.Admin.terms())
+        }
       } catch {
         case _: Throwable =>
           Redirect(routes.Admin.terms().url + "?delete_error=linked")

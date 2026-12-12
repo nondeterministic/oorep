@@ -1,4 +1,4 @@
-@(members: List[org.multics.baueran.frep.shared.Member])(implicit request: play.api.mvc.RequestHeader)
+@(members: List[org.multics.baueran.frep.shared.Member], missingTerms: Set[Int])(implicit request: play.api.mvc.RequestHeader)
 
 @import org.multics.baueran.frep.shared.MyDate
 @import org.multics.baueran.frep.shared.Defs.ResourceAccessLvl
@@ -37,6 +37,7 @@
               <th>Email</th>
               <th>Country</th>
               <th>Admin</th>
+              <th>Terms</th>
               <th>Last seen</th>
               <th>Logins</th>
               <th></th>
@@ -51,6 +52,7 @@
               <td>@m.email</td>
               <td>@m.country</td>
               <td>@if(m.isadmin.contains(true)) {<span class="badge badge-danger">admin</span>} else {<span class="text-muted">-</span>}</td>
+              <td>@if(missingTerms.contains(m.member_id)) {<span class="badge badge-warning">Pending</span>} else {<span class="badge badge-success">Current</span>}</td>
               <td>@{m.lastseen.filter(_.trim.nonEmpty).map(ls => new MyDate(ls).toHumanReadableWithTime()).getOrElse("-")}</td>
               <td>@m.numberoflogins</td>
               <td><a class="btn btn-sm btn-outline-primary" href="@{"/admin/users/" + m.member_id}">View</a></td>

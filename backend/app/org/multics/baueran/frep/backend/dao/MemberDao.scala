@@ -153,15 +153,21 @@ class MemberDao(dbContext: db.db.DBContext) {
     case _ => 0L
   }
 
-  def recordAllCurrentTermAcceptances(memberId: Int): Long = {
+  def recordAllCurrentTermAcceptances(memberId: Int, userAgent: String = "admin-created"): Long = {
+    val allowed = org.multics.baueran.frep.backend.dao.TermsPolicy.ConsentRequiredDocTypes.toList
     val q = quote {
       sql"""INSERT INTO meta.member_acceptances (member_id, doc_type, terms_version_id, accepted_at, user_agent)
-            SELECT ${lift(memberId)}, tv.doc_type, tv.id, now(), 'admin-created'
+            SELECT ${lift(memberId)}, tv.doc_type, tv.id, now(), ${lift(userAgent)}
             FROM (
               SELECT DISTINCT ON (doc_type) id, doc_type
               FROM meta.terms_versions
+              WHERE doc_type = ANY(${lift(allowed)})
               ORDER BY doc_type, published_at DESC, id DESC
-            ) tv""".as[Insert[Long]]
+            ) tv
+            WHERE NOT EXISTS (
+              SELECT 1 FROM meta.member_acceptances ma
+              WHERE ma.member_id = ${lift(memberId)} AND ma.terms_version_id = tv.id
+            )""".as[Insert[Long]]
     }
     run(q)
   }
