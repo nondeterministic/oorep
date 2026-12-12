@@ -1,7 +1,7 @@
 package org.multics.baueran.frep.backend
 
 import play.api.mvc._
-import org.multics.baueran.frep.backend.dao.{CazeDao, EmailHistoryDao, FileDao, MMDao, MemberDao, PasswordChangeRequestDao, RepertoryDao}
+import org.multics.baueran.frep.backend.dao.{CazeDao, EmailHistoryDao, FileDao, MMDao, MemberDao, PasswordChangeRequestDao, RepertoryDao, SystemSettingsDao}
 import org.multics.baueran.frep.shared.Defs.{CookieFields, HeaderFields}
 import org.multics.baueran.frep.shared.Member
 import scala.compiletime.uninitialized
@@ -15,6 +15,11 @@ package object controllers {
   var emailHistoryDao: EmailHistoryDao = uninitialized
   var repertoryDao: RepertoryDao = uninitialized
   var mmDao: MMDao = uninitialized
+  var systemSettingsDao: SystemSettingsDao = uninitialized
+
+  def getSystemBannerText(): Option[String] =
+    try systemSettingsDao.getSystemSettings().bannerText
+    catch { case _: Throwable => None }
 
   private val Logger = play.api.Logger(this.getClass)
 

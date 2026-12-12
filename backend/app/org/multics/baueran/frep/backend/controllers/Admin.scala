@@ -252,10 +252,11 @@ class Admin @Inject()(cc: ControllerComponents, dbContext: DBContext) extends Ab
       def pInt(name: String) = formParam(request, name).map(_.trim).filter(_.nonEmpty).flatMap(v => scala.util.Try(v.toInt).toOption)
       val maxFiles = pInt("max_files_per_user")
       val maxCases = pInt("max_cases_per_file")
+      val bannerText = formParam(request, "banner_text").map(_.trim).filter(_.nonEmpty)
       (maxFiles, maxCases) match {
         case (Some(f), Some(c)) if f > 0 && c > 0 =>
-          systemSettingsDao.updateSystemSettings(f, c)
-          audit(currentAdmin, "settings.updated", Some("system_settings"), Some("default"), Some(s"max_files=$f max_cases_per_file=$c"))
+          systemSettingsDao.updateSystemSettings(f, c, bannerText)
+          audit(currentAdmin, "settings.updated", Some("system_settings"), Some("default"), Some(s"max_files=$f max_cases_per_file=$c banner=${if (bannerText.isDefined) "set" else "cleared"}"))
           Redirect(routes.Admin.settings())
         case _ =>
           BadRequest("Invalid settings values (must be positive integers).")

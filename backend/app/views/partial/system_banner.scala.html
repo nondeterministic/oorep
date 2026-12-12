@@ -1,0 +1,26 @@
+@(bannerText: Option[String])
+
+@bannerText.filter(_.trim.nonEmpty).map { msg =>
+  @defining("oorep_banner_" + msg.hashCode.toString) { key =>
+    <div id="oorep-system-banner" class="alert alert-warning alert-dismissible mb-0 text-center" role="alert" style="border-radius:0; display:none;">
+      <span style="font-size: 0.95rem;">@msg</span>
+      <button type="button" class="close" aria-label="Close" onclick="(function(){var b=document.getElementById('oorep-system-banner'); if(b) b.style.display='none'; try{localStorage.setItem('@key','1');}catch(e){} document.cookie='@key=1; path=/; max-age=31536000; SameSite=Lax';})()">
+        <span aria-hidden="true">&times;</span>
+      </button>
+    </div>
+    <script>
+      (function(){
+        var key='@key';
+        var dismissed=false;
+        try{ dismissed = localStorage.getItem(key)==='1'; }catch(e){}
+        if(!dismissed){
+          dismissed = document.cookie.split(';').map(function(c){return c.trim();}).some(function(c){return c===key+'=1';});
+        }
+        if(!dismissed){
+          var b=document.getElementById('oorep-system-banner');
+          if(b) b.style.display='block';
+        }
+      })();
+    </script>
+  }
+}

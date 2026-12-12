@@ -4,7 +4,7 @@ import javax.inject.*
 import io.circe.syntax.*
 import io.circe.Json
 import play.api.mvc._
-import org.multics.baueran.frep.backend.dao.{CazeDao, EmailHistoryDao, FileDao, MMDao, MemberDao, PasswordChangeRequestDao, RepertoryDao}
+import org.multics.baueran.frep.backend.dao.{CazeDao, EmailHistoryDao, FileDao, MMDao, MemberDao, PasswordChangeRequestDao, RepertoryDao, SystemSettingsDao}
 import org.multics.baueran.frep.shared._
 import org.multics.baueran.frep.backend.db.db.DBContext
 import org.multics.baueran.frep.backend.security.{SessionGuard, SessionGuardDecision}
@@ -30,6 +30,7 @@ class Get @Inject()(cc: ControllerComponents, dbContext: DBContext, sessionGuard
   emailHistoryDao = new EmailHistoryDao(dbContext)
   repertoryDao = new RepertoryDao(dbContext)
   mmDao = new MMDao(dbContext)
+  systemSettingsDao = new SystemSettingsDao(dbContext)
   private val termsDao = new org.multics.baueran.frep.backend.dao.TermsDao(dbContext)
 
   private def redirectIfTermsPending(request: Request[AnyContent]): Option[Result] =

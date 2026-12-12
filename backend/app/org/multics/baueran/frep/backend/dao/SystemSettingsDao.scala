@@ -3,9 +3,9 @@ package org.multics.baueran.frep.backend.dao
 import io.getquill._
 import org.multics.baueran.frep.backend.db
 
-case class SystemSettings(maxFilesPerUser: Int, maxCasesPerFile: Int)
+case class SystemSettings(maxFilesPerUser: Int, maxCasesPerFile: Int, bannerText: Option[String] = None)
 
-private case class SystemSettingsRow(id: Boolean, max_files_per_user: Int, max_cases_per_file: Int)
+private case class SystemSettingsRow(id: Boolean, max_files_per_user: Int, max_cases_per_file: Int, banner_text: Option[String])
 private case class MemberQuotaRow(member_id: Int, max_files_override: Option[Int], max_cases_per_file_override: Option[Int])
 
 class SystemSettingsDao(dbContext: db.db.DBContext) {
@@ -17,48 +17,43 @@ class SystemSettingsDao(dbContext: db.db.DBContext) {
 
   def getSystemSettings(): SystemSettings = {
     run(quote { tableSystemSettings.filter(_.id == true) }).headOption
-      .map(r => SystemSettings(r.max_files_per_user, r.max_cases_per_file))
-      .getOrElse(SystemSettings(20, 20))
+      .map(r => SystemSettings(r.max_files_per_user, r.max_cases_per_file, r.banner_text.map(_.trim).filter(_.nonEmpty)))
+      .getOrElse(SystemSettings(20, 20, None))
   }
 
-  def updateSystemSettings(maxFilesPerUser: Int, maxCasesPerFile: Int): Long = {
+  def updateSystemSettings(maxFilesPerUser: Int, maxCasesPerFile: Int, bannerText: Option[String]): Long = {
     val q = quote {
-      sql"""INSERT INTO meta.system_settings (id, max_files_per_user, max_cases_per_file, updated_at)
-            VALUES (true, ${lift(maxFilesPerUser)}, ${lift(maxCasesPerFile)}, now())
+      sql"""INSERT INTO meta.system_settings (id, max_files_per_user, max_cases_per_file, banner_text, updated_at)
+            VALUES (true, ${lift(maxFilesPerUser)}, ${lift(maxCasesPerFile)}, ${lift(bannerText)}, now())
             ON CONFLICT (id) DO UPDATE SET
               max_files_per_user = EXCLUDED.max_files_per_user,
               max_cases_per_file = EXCLUDED.max_cases_per_file,
+              banner_text = EXCLUDED.banner_text,
               updated_at = now()""".as[Insert[Long]]
     }
     run(q)
   }
 
   def getEffectiveMaxFilesForMember(memberId: Int): Int = {
-    val q = quote {
-      sql"""SELECT COALESCE(m.max_files_override, s.max_files_per_user)
-            FROM public.member m, meta.system_settings s
-            WHERE m.member_id = ${lift(memberId)} AND s.id = true""".as[Query[Int]]
-    }
-    run(q).headOption.getOrElse(getSystemSettings().maxFilesPerUser)
+    val overrideOpt = run(quote {
+      tableMemberQuota.filter(_.member_id == lift(memberId)).map(_.max_files_override)
+    }).headOption.flatten
+    overrideOpt.getOrElse(getSystemSettings().maxFilesPerUser)
   }
 
   def getEffectiveMaxCasesPerFile(memberId: Int): Int = {
-    val q = quote {
-      sql"""SELECT COALESCE(m.max_cases_per_file_override, s.max_cases_per_file)
-            FROM public.member m, meta.system_settings s
-            WHERE m.member_id = ${lift(memberId)} AND s.id = true""".as[Query[Int]]
-    }
-    run(q).headOption.getOrElse(getSystemSettings().maxCasesPerFile)
+    val overrideOpt = run(quote {
+      tableMemberQuota.filter(_.member_id == lift(memberId)).map(_.max_cases_per_file_override)
+    }).headOption.flatten
+    overrideOpt.getOrElse(getSystemSettings().maxCasesPerFile)
   }
 
   def setMemberOverrides(memberId: Int, maxFilesOverride: Option[Int], maxCasesPerFileOverride: Option[Int]): Long = {
-    val q = quote {
-      sql"""UPDATE member
-            SET max_files_override = ${lift(maxFilesOverride)},
-                max_cases_per_file_override = ${lift(maxCasesPerFileOverride)}
-            WHERE member_id = ${lift(memberId)}""".as[Update[Long]]
-    }
-    run(q)
+    run(quote {
+      tableMemberQuota
+        .filter(_.member_id == lift(memberId))
+        .update(_.max_files_override -> lift(maxFilesOverride), _.max_cases_per_file_override -> lift(maxCasesPerFileOverride))
+    })
   }
 
   def getMemberOverrides(memberId: Int): (Option[Int], Option[Int]) = {

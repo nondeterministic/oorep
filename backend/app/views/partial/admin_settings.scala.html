@@ -28,6 +28,12 @@
           <label for="max_cases_per_file">Max cases per file (default)</label>
           <input type="number" min="1" class="form-control" id="max_cases_per_file" name="max_cases_per_file" value="@s.maxCasesPerFile" required />
         </div>
+        <hr />
+        <div class="form-group">
+          <label for="banner_text">System banner message (optional)</label>
+          <textarea class="form-control" id="banner_text" name="banner_text" rows="3" placeholder="e.g. OOREP will be down for maintenance on ...">@s.bannerText.getOrElse("")</textarea>
+          <small class="form-text text-muted">If set, a yellow banner is shown at the top of the app. Leave empty to hide it. Users can dismiss it (dismissal is reset when the message changes).</small>
+        </div>
         <button type="submit" class="btn btn-primary">Save</button>
       }
     </div>

@@ -1,0 +1,51 @@
+@(missingTerms: List[org.multics.baueran.frep.backend.dao.TermVersionView])(implicit request: play.api.mvc.RequestHeader)
+
+@import helper._
+
+<div class="container" style="padding-top: 100px; padding-bottom: 100px;">
+  <div class="row">
+    <div class="col-lg-10 col-xl-9">
+      <h2 class="freetext">
+        <span class="oi oi-document" style="color:#dc3545;" title="Terms" aria-hidden="true"></span>
+        Updated terms require your acceptance
+      </h2>
+      <p class="text-muted">
+        You must accept the latest terms to continue using OOREP. If you decline, you will be logged out and can come back later to accept.
+      </p>
+
+      <div class="accordion mb-3" id="termsAccordion">
+        @for((t, idx) <- missingTerms.zipWithIndex) {
+          <div class="card">
+            <div class="card-header" id="termsHeading_@idx">
+              <h2 class="mb-0">
+                <button class="btn btn-link btn-block text-left @if(idx != 0){collapsed}" type="button" data-toggle="collapse" data-target="#termsCollapse_@idx" aria-expanded="@{if (idx == 0) "true" else "false"}" aria-controls="termsCollapse_@idx" style="text-decoration: none;">
+                  <strong>@t.docType</strong> — @t.title (version @t.version)
+                  @if(idx == 0) { <span class="text-muted small">(please review)</span> }
+                </button>
+              </h2>
+            </div>
+            <div id="termsCollapse_@idx" class="collapse @if(idx == 0){show}" aria-labelledby="termsHeading_@idx" data-parent="#termsAccordion">
+              <div class="card-body">
+                <div style="white-space: pre-wrap; max-height: 320px; overflow-y: auto; border: 1px solid #ddd; padding: 12px; background: #fff; color: #212529; font-size: 0.9rem; line-height: 1.4;">@t.contentText</div>
+                @if(t.contentUrl.isDefined) {
+                  <p class="mt-2 mb-0"><a href="@t.contentUrl.get" target="_blank" rel="noopener">External link</a></p>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="d-flex">
+        @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Post.acceptTerms(), Symbol("style") -> "display:inline; margin-right: 10px;") {
+          @helper.CSRF.formField
+          <button type="submit" class="btn btn-primary">Accept and continue</button>
+        }
+        @helper.form(action = org.multics.baueran.frep.backend.controllers.routes.Post.declineTerms(), Symbol("style") -> "display:inline;") {
+          @helper.CSRF.formField
+          <button type="submit" class="btn btn-outline-secondary">Decline and log out</button>
+        }
+      </div>
+    </div>
+  </div>
+</div>

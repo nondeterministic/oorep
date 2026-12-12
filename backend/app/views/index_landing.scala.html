@@ -18,7 +18,8 @@
       @partial.cookiepopup(org.multics.baueran.frep.backend.controllers.Get.staticServerUrl)
     }
 
-    @partial.navbar(org.multics.baueran.frep.backend.controllers.Get.staticServerUrl, request)
+    @partial.system_banner(org.multics.baueran.frep.backend.controllers.getSystemBannerText())
+  @partial.navbar(org.multics.baueran.frep.backend.controllers.Get.staticServerUrl, request)
 
     @partial.noscript_warning()
 
